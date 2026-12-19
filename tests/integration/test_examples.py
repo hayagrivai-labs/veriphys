@@ -18,7 +18,10 @@ def example(name, search=False):
 
 
 def test_correct_example_passes():
-    assert example("logistic_rk4.py", search=True).overall_status == "PASS"
+    report = example("logistic_rk4.py", search=True)
+    assert report.overall_status == "PASS"
+    # Optional claims do not change the verdict, but a correct program must satisfy them too.
+    assert {item.check_id for item in report.checks if item.status != "PASS"} == set()
 
 
 def test_wrong_example_fails_away_from_the_nominal_capacity():

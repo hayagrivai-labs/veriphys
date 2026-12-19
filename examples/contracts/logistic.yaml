@@ -79,7 +79,7 @@ claims:
     target: solution_verification
     applicability: {assumptions: [], scope: nominal parameters}
     predicate:
-      {kind: convergence_order, oracle: closed_form, step_key: max_step, levels: [0.4, 0.2, 0.1, 0.05], expected: 4.0, minimum: 3.7, maximum: 4.5}
+      {kind: convergence_order, oracle: closed_form, step_key: max_step, levels: [0.3, 0.15, 0.075, 0.0375], expected: 4.0, minimum: 3.7, maximum: 4.5}
   - id: response
     statement: The response to each input matches the closed form.
     required: true

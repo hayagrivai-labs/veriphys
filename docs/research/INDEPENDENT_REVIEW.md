@@ -79,6 +79,9 @@ The first CI run on Linux, with a real Docker Engine, showed more faults. They w
 - The DOP853 oracle interpolated between its steps. Its largest error on the oscillator was 5e-9, far below the limit of 1e-6 but 500 times larger than at the end of a step. It
   now ends a step at every sample.
 - Worker processes were forked on Linux although threads can be active. They are now started as new processes on every system.
+- The example contract for logistic growth asked for step sizes that do not divide the output interval of the convergence study. Its correct program therefore failed the optional claim
+  about the order, while the verdict was still `PASS`. The contract was corrected, VeriPhys warns about such step sizes, and the test of the example now looks at every claim. No
+  contract of the benchmark corpus was affected.
 
 ## What was not checked by the reviewer
 

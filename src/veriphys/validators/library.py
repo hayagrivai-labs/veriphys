@@ -10,7 +10,7 @@ import numpy as np
 
 from veriphys.contracts import models as m
 from veriphys.contracts.expressions import compile_expression, evaluate, parse_expression
-from veriphys.contracts.semantics import validate_contract
+from veriphys.contracts.semantics import REFINEMENT_SAMPLES, validate_contract
 from veriphys.problems import CasePoint, DiffusionProblem, OdeSystem, ProblemView, is_inside
 from veriphys.problems.solvers import propagate_rk4
 from veriphys.runners.protocol import ExecutionRequest, FloatArray
@@ -290,7 +290,9 @@ class ConvergenceOrder(Validator):
                 context.problem.request(point, resolution=int(level)) for level in predicate.levels
             ]
         return [
-            context.problem.request(point, config={str(predicate.step_key): level}, resolution=11)
+            context.problem.request(
+                point, config={str(predicate.step_key): level}, resolution=REFINEMENT_SAMPLES
+            )
             for level in predicate.levels
         ]
 

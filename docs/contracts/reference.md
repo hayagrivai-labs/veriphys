@@ -82,6 +82,9 @@ entry named by its `step_key`. Outputs are converted from `output_units`. Comple
 | `convergence_order` | `oracle`, `levels`, `expected`, `minimum`, `maximum`, `step_key` (ODE) | no |
 | `dimensional_consistency` | none | no |
 
+For an ODE, `convergence_order` runs the program at 11 equally spaced times from `start` to `stop`. Choose step sizes that divide this interval. With an interval of 0.6 and a step of 0.4, a
+program that ends a step at each output time really uses 0.3, and the observed order is wrong although the program is correct. VeriPhys prints the warning `claim.levels_uneven`.
+
 ## Tolerances
 
 ```yaml

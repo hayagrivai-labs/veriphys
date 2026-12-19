@@ -46,6 +46,8 @@ NEEDS_TOLERANCE = frozenset(
         "parameter_sensitivity",
     }
 )
+# Number of equally spaced output times in a step refinement study.
+REFINEMENT_SAMPLES = 11
 
 
 class _Checker:
@@ -440,6 +442,19 @@ class _Checker:
                 self.error("claim.step_key", path, "ODE refinement needs step_key")
             if any(b >= a for a, b in pairwise(levels)) or levels[-1] <= 0:
                 self.error("claim.levels", path, "step sizes must be positive and decreasing")
+            elif isinstance(self.problem, m.OdeProblem):
+                # A fixed-step program that ends a step at each output time would use other steps.
+                grid = self.problem.grid
+                interval = (grid.stop - grid.start) / (REFINEMENT_SAMPLES - 1)
+                ratios = [interval / level for level in levels]
+                if any(abs(ratio - round(ratio)) > 1e-6 * ratio for ratio in ratios):
+                    self.add(
+                        "warning",
+                        "claim.levels_uneven",
+                        path,
+                        f"step sizes should divide the output interval of the study, {interval:g}; "
+                        "otherwise a correct program can show a wrong order",
+                    )
         else:
             if predicate.step_key is not None:
                 self.error("claim.step_key", path, "mesh refinement does not use step_key")

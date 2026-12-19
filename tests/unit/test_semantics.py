@@ -148,6 +148,21 @@ def test_uninformative_nominal_values_are_pointed_out():
     assert any(item.code == "domain.uninformative_nominal" for item in found)
 
 
+@pytest.mark.parametrize(
+    ("levels", "warned"),
+    [([0.5, 0.25, 0.125], False), ([0.4, 0.2, 0.1], True), ([1.0, 0.5, 0.25], True)],
+)
+def test_steps_that_do_not_divide_the_output_interval_are_pointed_out(levels, warned):
+    """The study of the decay contract has an output interval of 0.5."""
+    contract = edit(
+        contract_of(DECAY),
+        lambda d: claim(d, "decay.order")["predicate"].update(levels=levels),
+    )
+    codes = {item.code for item in validate_contract(contract) if item.severity == "warning"}
+    assert ("claim.levels_uneven" in codes) is warned
+    assert not errors(contract)
+
+
 def test_false_independence_names_what_is_shared():
     """Item 23 of the adversarial list: a shared dependency labelled independent."""
     contract = edit(
