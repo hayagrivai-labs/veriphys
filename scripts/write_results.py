@@ -125,10 +125,12 @@ def render(results: list[dict[str, Any]]) -> str:
         classes(results),
         "\n## Runs\n",
         environments(results),
-        "\nThe `trusted` runner executes only packaged programs and is not a sandbox. CI repeats "
-        "both suites in the Docker sandbox and stores the result files with the run.\n",
-        "The first evaluation after the preregistration gave the same outcomes. These files come "
-        "from a later run with the released sources.",
+        "\nThese files come from CI, where every program ran in the Docker sandbox. The evaluation "
+        "is repeated for each commit, and it fails if an outcome differs from the preregistered "
+        "one.\n",
+        "The first evaluation after the preregistration ran on Windows with the `trusted` runner, "
+        "which executes only packaged programs and is not a sandbox. It gave the same outcomes "
+        "with an earlier state of the sources.",
     ]
     return "\n".join(parts) + "\n"
 

@@ -44,7 +44,7 @@ A comparison with a closed-form or manufactured reference alone detects 53 of th
 
 Adaptive search detected 0 defects that the fixed points had missed.
 
-The largest ratio of error to limit among the correct programs was 0.149.
+The largest ratio of error to limit among the correct programs was 0.121.
 
 ## Classes of defects
 
@@ -78,9 +78,9 @@ The largest ratio of error to limit among the correct programs was 0.149.
 
 | Suite | Time (UTC) | VeriPhys sources | System | Runner | Processes | Median per program | 95th percentile |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `ode-core` | 2026-12-19T20:54:10+00:00 | `sha256:e0548cbe8d4b…` | Windows, Python 3.12.15 | trusted | 6 | 3.0 s | 54.3 s |
-| `pde-mms-1d` | 2026-12-19T20:54:51+00:00 | `sha256:e0548cbe8d4b…` | Windows, Python 3.12.15 | trusted | 6 | 3.5 s | 28.5 s |
+| `ode-core` | 2026-12-19T21:41:44+00:00 | `sha256:40d1e2aa83b0…` | Linux, Python 3.12.16 | docker | 4 | 14.5 s | 249.9 s |
+| `pde-mms-1d` | 2026-12-19T21:34:36+00:00 | `sha256:40d1e2aa83b0…` | Linux, Python 3.12.16 | docker | 4 | 8.0 s | 82.4 s |
 
-The `trusted` runner executes only packaged programs and is not a sandbox. CI repeats both suites in the Docker sandbox and stores the result files with the run.
+These files come from CI, where every program ran in the Docker sandbox. The evaluation is repeated for each commit, and it fails if an outcome differs from the preregistered one.
 
-The first evaluation after the preregistration gave the same outcomes. These files come from a later run with the released sources.
+The first evaluation after the preregistration ran on Windows with the `trusted` runner, which executes only packaged programs and is not a sandbox. It gave the same outcomes with an earlier state of the sources.
