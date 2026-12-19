@@ -72,6 +72,9 @@ def test_init_validate_and_plan(tmp_path, capsys, monkeypatch):
     assert "VALID: ode.exponential_decay 1.0.0" in out
     assert contract_digest(contract_of(DECAY)) in out
     assert main(["plan", "contract.yaml", "--out", "build/plan.json"]) == 0
+    out = capsys.readouterr().out
+    assert "trials with an accurate solution pass" in out
+    assert "trials with noise as large as the solution fail" in out
     assert json.loads((tmp_path / "project/build/plan.json").read_text())["candidate_blind"] is True
     assert main(["init", "."]) == 3  # never overwrites
     assert main(["init", "x", "--template", "unknown"]) == 3

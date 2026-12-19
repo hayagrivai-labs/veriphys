@@ -34,6 +34,7 @@ from veriphys.meta.suite import run_meta_suite
 from veriphys.planning.models import FrozenPlan
 from veriphys.planning.planner import create_plan, verifier_digest
 from veriphys.planning.qualification import require_qualified
+from veriphys.reporting.build import NOISE_PREFIX
 from veriphys.reporting.export import EXPORTERS
 from veriphys.reporting.models import Report, report_from_json
 from veriphys.runners.candidate import load_candidate
@@ -137,7 +138,9 @@ def plan(arguments: Namespace) -> int:
     _write(arguments.out, frozen.to_json())
     say(f"frozen {frozen.plan_digest}")
     say(f"  {len(frozen.obligations)} obligations, {len(frozen.checks)} checks")
-    say(f"  {len(rows)} of {len(rows)} contract checks accept an accurate solution")
+    noise = sum(item.check_id.startswith(NOISE_PREFIX) for item in rows)
+    say(f"  all {len(rows) - noise} trials with an accurate solution pass")
+    say(f"  all {noise} trials with noise as large as the solution fail, as they must")
     say(f"  written to {arguments.out}")
     return 0
 
