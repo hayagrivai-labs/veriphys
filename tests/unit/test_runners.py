@@ -1,4 +1,6 @@
 import itertools
+import os
+from pathlib import Path
 
 import pytest
 from support import contract_of, plan_of, program, test_runner
@@ -184,6 +186,21 @@ def test_sessions_stop_at_the_time_budget():
     assert runner.batches == []
 
 
+def test_the_time_budget_is_checked_before_every_batch():
+    now = [0.0]
+
+    class Slow(Counter):
+        def execute(self, items):
+            now[0] += 300.0
+            return super().execute(items)
+
+    runner = Slow(batch_size=1)
+    session = ExecutionSession(runner, max_cases=800, max_seconds=900, clock=lambda: now[0])
+    outcomes = session.run(requests(40))
+    assert len(runner.batches) == 3
+    assert [item.status for item in outcomes[3:]] == ["NOT_EXECUTED"] * 37
+
+
 # -- sandbox configuration ----------------------------------------------------------------------
 
 
@@ -233,6 +250,31 @@ def test_host_environment_is_not_forwarded(tmp_path, monkeypatch):
     assert "sentinel" not in " ".join(docker._client_environment().values())
 
 
+def test_proxy_settings_of_the_docker_client_are_overridden(tmp_path):
+    """The client copies them into each container unless the command sets them."""
+    line = arguments(tmp_path)
+    given = [line[i + 1] for i, item in enumerate(line) if item == "--env"]
+    for name in ("HTTP_PROXY", "HTTPS_PROXY", "FTP_PROXY", "NO_PROXY", "ALL_PROXY"):
+        assert f"{name}=" in given and f"{name.lower()}=" in given
+
+
+def test_docker_is_never_taken_from_the_current_folder(tmp_path, monkeypatch):
+    """The current folder may be a checkout of the candidate."""
+    here, installed = tmp_path / "checkout", tmp_path / "installed"
+    for folder in (here, installed):
+        folder.mkdir()
+        for name in ("docker", "docker.exe", "docker.bat", "docker.cmd"):
+            (folder / name).write_bytes(b"")
+            (folder / name).chmod(0o755)
+    monkeypatch.chdir(here)
+    for unsafe in ("", ".", str(here), f'"{here}"', "relative"):
+        monkeypatch.setenv("PATH", unsafe)
+        with pytest.raises(RunnerUnavailableError, match="not found in the folders of PATH"):
+            docker.docker_command()
+    monkeypatch.setenv("PATH", os.pathsep.join([".", str(here), str(installed)]))
+    assert Path(docker.docker_command()).parent == installed
+
+
 @pytest.mark.parametrize("image", ["python:3.12", "latest", "sha256:abc", "x@sha256:abc", "--rm"])
 def test_mutable_image_references_are_refused(image):
     with pytest.raises(SandboxPolicyError, match="digest"):
@@ -240,7 +282,7 @@ def test_mutable_image_references_are_refused(image):
 
 
 def test_missing_docker_is_an_error_and_not_a_fallback(monkeypatch):
-    monkeypatch.setattr(docker.shutil, "which", lambda name: None)
+    monkeypatch.setenv("PATH", "")
     contract = contract_of(DECAY)
     with pytest.raises(RunnerUnavailableError, match="docker command was not found"):
         docker.DockerRunner(program("x = 1"), b"{}", contract.verification.runner)
@@ -251,8 +293,11 @@ def test_missing_docker_is_an_error_and_not_a_fallback(monkeypatch):
     [
         ({"OSType": "windows"}, "Linux containers"),
         ({"SecurityOptions": []}, "seccomp"),
-        ({"PidsLimit": False}, "limits"),
-        ({"MemoryLimit": False}, "limits"),
+        ({"SecurityOptions": ["name=seccomp,profile=unconfined"]}, "seccomp"),
+        ({"PidsLimit": False}, "cannot enforce: pids_limit"),
+        ({"MemoryLimit": False}, "cannot enforce: memory_limit"),
+        ({"SwapLimit": False}, "cannot enforce: swap_limit"),
+        ({"CpuCfsQuota": False}, "cannot enforce: cpu_limit"),
     ],
 )
 def test_engines_that_cannot_isolate_are_refused(monkeypatch, facts, error):
@@ -260,7 +305,8 @@ def test_engines_that_cannot_isolate_are_refused(monkeypatch, facts, error):
     import subprocess
 
     info = {"OSType": "linux", "SecurityOptions": ["name=seccomp,profile=builtin"],
-            "MemoryLimit": True, "PidsLimit": True, "ServerVersion": "28", **facts}  # fmt: skip
+            "MemoryLimit": True, "SwapLimit": True, "PidsLimit": True, "CpuCfsQuota": True,
+            "ServerVersion": "28", **facts}  # fmt: skip
     monkeypatch.setattr(
         docker, "_docker", lambda *a, **k: subprocess.CompletedProcess(a, 0, json.dumps(info), "")
     )

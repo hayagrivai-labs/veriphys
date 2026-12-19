@@ -1,6 +1,6 @@
 """A small arithmetic language for contract text.
 
-Contract text never reaches ``eval``, ``exec``, ``compile`` or ``sympy.sympify``. The grammar is:
+Contract text never reaches ``eval``, ``exec`` or ``compile``. The grammar is:
 
     expression := term (("+" | "-") term)*
     term       := factor (("*" | "/") factor)*
@@ -8,7 +8,8 @@ Contract text never reaches ``eval``, ``exec``, ``compile`` or ``sympy.sympify``
     power      := atom ("**" ["-"] NUMBER)?
     atom       := NUMBER | NAME | FUNCTION "(" expression ")" | "(" expression ")"
 
-Names must be declared by the contract. Exponents are numeric literals with magnitude at most 16.
+Names must be declared by the contract. Exponents are numeric literals with magnitude at most 16,
+and the product of nested exponents is at most 64.
 """
 
 from __future__ import annotations
@@ -27,6 +28,7 @@ MAX_LENGTH = 2000
 MAX_NODES = 400
 MAX_DEPTH = 40
 MAX_EXPONENT = 16.0
+MAX_NESTED_EXPONENT = 64.0
 
 FUNCTIONS: dict[str, Callable[[Any], Any]] = {
     "abs": np.abs,
@@ -108,6 +110,19 @@ def _tokenise(text: str) -> list[tuple[str, str]]:
     return tokens
 
 
+def _nested_exponent(node: Node) -> float:
+    """Largest product of exponents along one path, e.g. 6 for ``((x**2 + 1)**3)/y``."""
+    if isinstance(node, Pow):
+        return max(1.0, abs(node.exponent)) * _nested_exponent(node.base)
+    if isinstance(node, Bin):
+        return max(_nested_exponent(node.left), _nested_exponent(node.right))
+    if isinstance(node, Neg):
+        return _nested_exponent(node.operand)
+    if isinstance(node, Call):
+        return _nested_exponent(node.argument)
+    return 1.0
+
+
 class _Parser:
     def __init__(self, text: str, allowed: frozenset[str] | None) -> None:
         self.text = text
@@ -184,7 +199,10 @@ class _Parser:
             raise self.fail(f"exponent magnitude exceeds {MAX_EXPONENT:g}")
         if self.peek() == ("op", "**"):
             raise self.fail("chained powers are not allowed")
-        return self.count(Pow(node, exponent))
+        result = Pow(node, exponent)
+        if _nested_exponent(result) > MAX_NESTED_EXPONENT:
+            raise self.fail(f"nested exponents exceed {MAX_NESTED_EXPONENT:g}")
+        return self.count(result)
 
     def atom(self) -> Node:
         kind, value = self.take()
@@ -293,35 +311,6 @@ def to_text(node: Node) -> str:
     if isinstance(node, Pow):
         return f"({to_text(node.base)})**{node.exponent!r}"
     return f"{node.function}({to_text(node.argument)})"
-
-
-def to_sympy(node: Node, table: Mapping[str, Any]) -> Any:
-    """Build a SymPy expression structurally, without any string parsing."""
-    import sympy
-
-    if isinstance(node, Num):
-        return (
-            sympy.Integer(int(node.value))
-            if node.value.is_integer()
-            else sympy.Rational(repr(node.value))
-        )
-    if isinstance(node, Sym):
-        return sympy.pi if node.name == "pi" else table[node.name]
-    if isinstance(node, Neg):
-        return -to_sympy(node.operand, table)
-    if isinstance(node, Pow):
-        return to_sympy(node.base, table) ** to_sympy(Num(node.exponent), table)
-    if isinstance(node, Call):
-        function = sympy.Abs if node.function == "abs" else getattr(sympy, node.function)
-        return function(to_sympy(node.argument, table))
-    left, right = to_sympy(node.left, table), to_sympy(node.right, table)
-    if node.op == "+":
-        return left + right
-    if node.op == "-":
-        return left - right
-    if node.op == "*":
-        return left * right
-    return left / right
 
 
 def additive_terms(node: Node) -> list[Node]:

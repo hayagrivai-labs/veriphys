@@ -88,8 +88,10 @@ class ExecutionOutcome:
 _SECRETS = re.compile(
     r"gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|(?:AKIA|ASIA)[0-9A-Z]{16}|sk-[\w-]{20,}"
     r"|xox[abprs]-[\w-]{10,}|eyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]{5,}"
-    r"|-----BEGIN [A-Z ]*PRIVATE KEY-----(?:[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----)?"
-    r"|(?i:(?:password|passwd|secret|token|api[_-]?key)\s*[=:]\s*)\S+"
+    r"|-----BEGIN [A-Z ]*PRIVATE KEY-----(?:[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----|[\s\S]*)"
+    r"|(?i:\bbearer\s+|\bauthorization\s*:\s*(?:\w+\s+)?)[A-Za-z0-9._~+/=-]{8,}"
+    r"|(?i:(?:password|passwd|secret|token|access[_-]?key(?:[_-]?id)?|api[_-]?key)\s*[=:]\s*)\S+"
+    r"|(?<=://)[^\s/@:]*:[^\s/@]+(?=@)"
 )
 
 
@@ -108,6 +110,16 @@ class ProtocolError(ValueError):
     """The candidate process produced bytes that do not follow the protocol."""
 
 
+def read_member(archive: zipfile.ZipFile, member: zipfile.ZipInfo, limit: int) -> bytes:
+    """Read at most ``limit + 1`` bytes of a stored member of a hostile archive."""
+    if member.compress_type != zipfile.ZIP_STORED:
+        raise ProtocolError("compressed arrays are not accepted; write them with numpy.savez")
+    if member.flag_bits & 0x1:
+        raise ProtocolError("encrypted arrays are not accepted")
+    with archive.open(member) as stream:
+        return stream.read(limit + 1)
+
+
 def read_npz_array(data: bytes, max_bytes: int) -> NDArray[Any]:
     """Read exactly one array named ``values`` without trusting any size in the archive."""
     try:
@@ -115,11 +127,12 @@ def read_npz_array(data: bytes, max_bytes: int) -> NDArray[Any]:
             members = archive.infolist()
             if [member.filename for member in members] != ["values.npy"]:
                 raise ProtocolError("expected exactly one array named 'values'")
-            if members[0].file_size > max_bytes or members[0].flag_bits & 0x1:
+            if members[0].file_size > max_bytes:
                 raise ProtocolError("array is larger than the output limit")
-            with archive.open(members[0]) as stream:
-                raw = stream.read(max_bytes + 1)
-    except (zipfile.BadZipFile, OSError, EOFError, NotImplementedError, RuntimeError) as exc:
+            raw = read_member(archive, members[0], max_bytes)
+    except ProtocolError:
+        raise
+    except Exception as exc:  # the archive is hostile and zipfile documents no closed list
         raise ProtocolError(f"unreadable NPZ payload: {type(exc).__name__}") from exc
     if len(raw) > max_bytes:
         raise ProtocolError("array is larger than the output limit")
@@ -173,6 +186,10 @@ def check_output(raw: NDArray[Any], shape: tuple[int, int]) -> tuple[FloatArray 
     return values, ""
 
 
+def _reject_constant(name: str) -> Any:
+    raise ValueError(f"{name} is not allowed")
+
+
 def parse_frames(data: bytes, max_array_bytes: int) -> list[tuple[dict[str, Any], bytes]]:
     """Split the result stream into ``(header, npz)`` frames, keeping complete frames only."""
     frames: list[tuple[dict[str, Any], bytes]] = []
@@ -192,7 +209,9 @@ def parse_frames(data: bytes, max_array_bytes: int) -> list[tuple[dict[str, Any]
         if end > len(data):
             break
         try:
-            header = json.loads(data[body : body + header_size].decode("utf-8"))
+            header = json.loads(
+                data[body : body + header_size].decode("utf-8"), parse_constant=_reject_constant
+            )
         except (UnicodeDecodeError, ValueError, RecursionError) as exc:
             raise ProtocolError("result frame header is not valid JSON") from exc
         if not isinstance(header, dict):

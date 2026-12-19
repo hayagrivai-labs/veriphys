@@ -357,6 +357,35 @@
       "title": "ClaimRecord",
       "type": "object"
     },
+    "ContractIdentity": {
+      "additionalProperties": false,
+      "properties": {
+        "digest": {
+          "title": "Digest",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "version": {
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "version",
+        "digest"
+      ],
+      "title": "ContractIdentity",
+      "type": "object"
+    },
     "Counterexample": {
       "additionalProperties": false,
       "description": "Inputs at which a declared predicate is violated.",
@@ -999,11 +1028,7 @@
       "type": "array"
     },
     "contract": {
-      "additionalProperties": {
-        "type": "string"
-      },
-      "title": "Contract",
-      "type": "object"
+      "$ref": "#/$defs/ContractIdentity"
     },
     "created_at": {
       "title": "Created At",

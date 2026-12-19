@@ -1,7 +1,17 @@
 import json
 
 import pytest
-from support import checks, contract_of, edit, judge, plan_of, program, statuses, variant
+from support import (
+    checks,
+    contract_of,
+    edit,
+    judge,
+    plan_of,
+    program,
+    statuses,
+    test_runner,
+    variant,
+)
 
 from veriphys.assurance.engine import EXIT_CODES, assure, run_assurance
 from veriphys.benchmarks.corpus import get_case
@@ -49,7 +59,7 @@ def test_report_identifies_everything_it_rests_on(passing):
     result, path = passing
     report = result.report
     for value in (report.plan_digest, report.candidate.digest, report.verifier_digest,
-                  report.contract["digest"]):  # fmt: skip
+                  report.contract.digest):  # fmt: skip
         assert value.startswith("sha256:") and len(value) == 71
     claims = {item.id: item for item in contract_of(DECAY).claims}
     for check in report.checks:
@@ -207,6 +217,32 @@ def test_infrastructure_errors_are_not_scientific_failures():
     assert result.status == "ERROR" and result.exit_code == 3
     assert "FAIL" not in statuses(result.report).values()
     assert result.report.execution["runner_error"] == "RunnerError: the engine went away"
+
+
+def test_an_oracle_that_fails_at_one_point_does_not_discard_the_report(monkeypatch):
+    """The candidate has already run, so the failure is recorded and nothing is lost."""
+    from veriphys.oracles.registry import OracleEvaluator
+
+    compute, nominal = OracleEvaluator._compute, contract_of(DECAY).problem.parameters[0].nominal
+
+    def failing_away_from_nominal(self, request):
+        if self.oracle.id == "dop853" and request.parameters["rate"] != nominal:
+            raise ZeroDivisionError("no value here")
+        return compute(self, request)
+
+    contract, plan = contract_of(DECAY), plan_of(DECAY)
+    source = get_case(DECAY).correct("rk4.py")
+    rows = require_qualified(contract, plan)
+    monkeypatch.setattr("veriphys.assurance.engine.require_qualified", lambda *_: rows)
+    monkeypatch.setattr(OracleEvaluator, "_compute", failing_away_from_nominal)
+    result = assure(
+        contract, plan, test_runner(source, contract),
+        CandidateIdentity(label="x", digest=source.digest), mutation=False, meta=False,
+    )  # fmt: skip
+    record = checks(result.report)["decay.numerical.fixed"]
+    assert record.status == "ERROR" and "no value here" in (record.reason or "")
+    assert checks(result.report)["decay.reference.fixed"].status == "PASS"
+    assert result.status == "ERROR" and result.exit_code == 3
 
 
 def test_unreproducible_violation_is_undecided():

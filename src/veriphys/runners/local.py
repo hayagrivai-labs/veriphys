@@ -112,11 +112,21 @@ ModelFunction = Callable[[ExecutionRequest], FloatArray]
 
 
 class ModelRunner(RunnerBackend):
-    """Evaluates a trusted in-process model: the contract's equations or a mutant of them."""
+    """Evaluates a trusted in-process model: the contract's equations or a mutant of them.
 
-    def __init__(self, function: ModelFunction, label: str = "contract model") -> None:
+    A model answers in the units of the contract's variables. A candidate answers in
+    ``candidate.output_units``, and that is what a runner must return, so each output is divided
+    by the problem's ``output_scale``.
+    """
+
+    batch_size = 1  # lets a session look at its time budget between two solves
+
+    def __init__(
+        self, function: ModelFunction, output_scale: FloatArray, label: str = "contract model"
+    ) -> None:
         super().__init__()
         self.function = function
+        self.output_scale = output_scale
         self.label = label
 
     def describe(self) -> RunnerDescription:
@@ -126,7 +136,7 @@ class ModelRunner(RunnerBackend):
         outcomes = []
         for request in requests:
             try:
-                raw = np.asarray(self.function(request))
+                raw = np.asarray(self.function(request)) / self.output_scale
             except ArithmeticError as exc:
                 message = clean_text(str(exc))
                 outcomes.append(ExecutionOutcome(request.digest, "INVALID_OUTPUT", None, message))

@@ -24,6 +24,7 @@ from veriphys.runners.protocol import (
     ExecutionRequest,
     ProtocolError,
     check_output,
+    read_member,
     read_npy,
 )
 
@@ -97,10 +98,13 @@ def load_predictions(
                 if request is None:
                     raise RunnerError(f"unexpected prediction {member.filename[:80]!r}")
                 limit = 8 * request.shape[0] * request.shape[1] + 4096
-                with archive.open(member) as stream:
-                    raw = stream.read(limit + 1)
+                raw = read_member(archive, member, limit)
                 recorded[request.digest] = _outcome(request, raw, limit)
-    except (zipfile.BadZipFile, OSError, EOFError, NotImplementedError, RuntimeError) as exc:
+    except RunnerError:
+        raise
+    except ProtocolError as exc:
+        raise RunnerError(f"the prediction file cannot be used: {exc}") from exc
+    except Exception as exc:  # the archive is hostile and zipfile documents no closed list
         raise RunnerError("the prediction file is not a readable .npz file") from exc
     identity = CandidateIdentity(label=label, digest=sha256_bytes(data))
     return RecordedRunner(recorded, "supplied_predictions"), identity

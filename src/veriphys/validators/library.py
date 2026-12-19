@@ -23,6 +23,7 @@ PDE = frozenset({"pde"})
 
 # Below this relative error a refinement study can no longer see discretisation error.
 ROUNDING_FLOOR = 1e-11
+WRONG_UNITS = frozenset({"unit.inconsistent", "unit.invalid", "unit.scale"})
 # An error this small that ignores refinement says nothing about the order of the method.
 INSENSITIVE_ERROR = 1e-6
 
@@ -521,7 +522,7 @@ class DimensionalConsistency(Validator):
         outputs: Sequence[FloatArray],
     ) -> Measurement:
         findings = validate_contract(context.problem.contract)
-        wrong = [item for item in findings if item.code in {"unit.inconsistent", "unit.invalid"}]
+        wrong = [item for item in findings if item.code in WRONG_UNITS]
         unknown = [item for item in findings if item.code == "unit.unknown"]
         details = {"findings": [str(item) for item in (*wrong, *unknown)]}
         if wrong:

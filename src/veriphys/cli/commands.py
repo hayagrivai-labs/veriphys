@@ -15,6 +15,7 @@ from veriphys.assurance.engine import EXIT_CODES, AssuranceResult, assure, run_a
 from veriphys.benchmarks.corpus import load_corpus
 from veriphys.benchmarks.runner import ProgramResult, run_suite
 from veriphys.canonical import canonical_json
+from veriphys.cli.output import say
 from veriphys.contracts.digest import contract_digest
 from veriphys.contracts.models import Contract
 from veriphys.contracts.parser import read_contract
@@ -26,7 +27,7 @@ from veriphys.errors import (
     RunnerUnavailableError,
     VeriPhysError,
 )
-from veriphys.evidence.capsule import describe, read_capsule
+from veriphys.evidence.capsule import NOT_CHECKED, describe, read_capsule
 from veriphys.evidence.replay import replay
 from veriphys.integrations.predictions import export_requests, load_predictions
 from veriphys.meta.suite import run_meta_suite
@@ -63,7 +64,7 @@ def _read(path: str) -> bytes:
 
 
 def _print_json(document: Any) -> None:
-    print(json.dumps(document, indent=2, ensure_ascii=True))
+    say(json.dumps(document, indent=2, ensure_ascii=True))
 
 
 def _plan(arguments: Namespace, contract: Contract) -> FrozenPlan:
@@ -93,9 +94,9 @@ def init(arguments: Namespace) -> int:
     folder.mkdir(parents=True, exist_ok=True)
     for path, data in files.items():
         path.write_bytes(data)
-        print(f"created {path}")
+        say(f"created {path}")
     entry = f"candidate.py:{case.contract.candidate.callable}"
-    print(
+    say(
         "\nThe contract states what is claimed, for which inputs and to which accuracy. Edit it "
         "before you edit the candidate.\n\nNext steps:\n"
         "  veriphys contract validate contract.yaml\n"
@@ -119,13 +120,13 @@ def contract_validate(arguments: Namespace) -> int:
         )
         return 4 if errors else 0
     for item in found:
-        print(item)
+        say(item)
     if errors:
-        print(f"\nINVALID: {len(errors)} error(s). No plan can be frozen from this contract.")
+        say(f"\nINVALID: {len(errors)} error(s). No plan can be frozen from this contract.")
         return 4
-    print(f"\nVALID: {contract.metadata.id} {contract.metadata.version}")
-    print(f"digest {contract_digest(contract)}")
-    print("This checks the document. It does not show that the stated physics is right.")
+    say(f"\nVALID: {contract.metadata.id} {contract.metadata.version}")
+    say(f"digest {contract_digest(contract)}")
+    say("This checks the document. It does not show that the stated physics is right.")
     return 0
 
 
@@ -134,10 +135,10 @@ def plan(arguments: Namespace) -> int:
     frozen = create_plan(contract)
     rows = require_qualified(contract, frozen)
     _write(arguments.out, frozen.to_json())
-    print(f"frozen {frozen.plan_digest}")
-    print(f"  {len(frozen.obligations)} obligations, {len(frozen.checks)} checks")
-    print(f"  {len(rows)} of {len(rows)} contract checks accept an accurate solution")
-    print(f"  written to {arguments.out}")
+    say(f"frozen {frozen.plan_digest}")
+    say(f"  {len(frozen.obligations)} obligations, {len(frozen.checks)} checks")
+    say(f"  {len(rows)} of {len(rows)} contract checks accept an accurate solution")
+    say(f"  written to {arguments.out}")
     return 0
 
 
@@ -148,31 +149,31 @@ def _summary(result: AssuranceResult) -> None:
     report = result.report
     for claim in report.claims:
         note = "" if claim.required else " (optional)"
-        print(f"{claim.status:<13} {claim.id}{note}: {claim.statement}")
+        say(f"{claim.status:<13} {claim.id}{note}: {claim.statement}")
     undecided: dict[str, list[str]] = {}
     for check in report.checks:
         if check.status not in ("PASS", "FAIL"):
             key = f"{check.status}: {check.reason or check.summary}"
             undecided.setdefault(key, []).append(check.check_id)
     for reason, names in undecided.items():
-        print(f"\n{reason}\n  {', '.join(names)}")
+        say(f"\n{reason}\n  {', '.join(names)}")
     for check in report.checks:
         if check.counterexample is not None:
-            print(f"\ncounterexample for {check.obligation_id}: {check.counterexample.summary}")
-    print(f"\nOverall: {report.overall_status}")
-    print(report.interpretation)
-    print(f"Execution: {report.runner['isolation_note']}")
+            say(f"\ncounterexample for {check.obligation_id}: {check.counterexample.summary}")
+    say(f"\nOverall: {report.overall_status}")
+    say(report.interpretation)
+    say(f"Execution: {report.runner['isolation_note']}")
     if report.profile.high_assurance_blockers:
-        print("Not high assurance: " + "; ".join(report.profile.high_assurance_blockers) + ".")
+        say("Not high assurance: " + "; ".join(report.profile.high_assurance_blockers) + ".")
 
 
 def _finish(result: AssuranceResult, arguments: Namespace) -> int:
     _summary(result)
     if result.evidence_path is not None:
-        print(f"evidence: {result.evidence_path}")
+        say(f"evidence: {result.evidence_path}")
     if arguments.report:
         _write(arguments.report, EXPORTERS["html"].export(result.report))
-        print(f"report: {arguments.report}")
+        say(f"report: {arguments.report}")
     return result.exit_code
 
 
@@ -196,8 +197,8 @@ def predictions_export(arguments: Namespace) -> int:
     contract = load_contract(arguments.contract)
     data = export_requests(contract, create_plan(contract))
     _write(arguments.out, data)
-    print(f"{len(json.loads(data)['requests'])} requests written to {arguments.out}")
-    print("Answer with an .npz file that holds one real array of the given shape per request.")
+    say(f"{len(json.loads(data)['requests'])} requests written to {arguments.out}")
+    say("Answer with an .npz file that holds one real array of the given shape per request.")
     return 0
 
 
@@ -231,10 +232,10 @@ def evidence_inspect(arguments: Namespace) -> int:
         _print_json({**facts, "files": sorted(capsule.files)})
         return 0
     for key, value in facts.items():
-        text = json.dumps(value, ensure_ascii=True) if isinstance(value, dict) else value
-        print(f"{key.replace('_', ' '):<28} {text}")
+        text = json.dumps(value, ensure_ascii=True) if isinstance(value, dict | list) else value
+        say(f"{key.replace('_', ' '):<28} {text}")
     for check in capsule.report.checks:
-        print(f"  {check.status:<13} {check.check_id}")
+        say(f"  {check.status:<13} {check.check_id}")
     return 0
 
 
@@ -253,18 +254,30 @@ def evidence_counterexamples(arguments: Namespace) -> int:
         raise ReportError("this capsule contains no counterexample")
     document = {"schema": "veriphys.supplemental", "schema_version": "1.0", "checks": checks}
     _write(arguments.out, canonical_json(document))
-    print(f"{len(checks)} counterexample(s) written to {arguments.out}")
-    print("Pass the file to 'veriphys run ... --supplemental' to test these inputs again.")
+    say(f"{len(checks)} counterexample(s) written to {arguments.out}")
+    say("Pass the file to 'veriphys run ... --supplemental' to test these inputs again.")
     return 0
 
 
 def evidence_verify(arguments: Namespace) -> int:
     capsule = read_capsule(arguments.capsule)
-    print(f"VERIFIED: {len(capsule.files)} files are complete, unchanged and consistent.")
-    print(f"capsule {capsule.sha256}")
-    print(f"recorded verdict {capsule.report.overall_status}")
-    print("The capsule is not signed. This does not show who made it or that the verdict is right.")
-    return 0
+    count = len(capsule.files)
+    if capsule.plan_rebuilt:
+        say(
+            f"VERIFIED: {count} files are complete and unchanged, and the report follows from them."
+        )
+    else:
+        version = capsule.report.product_version
+        say(f"PARTLY VERIFIED: {count} files are complete and unchanged, but another build of")
+        say(f"VeriPhys ({version}) made them. This build cannot tell whether the plan is the one")
+        say("that the contract compiles to, or whether the report follows from it. Install that")
+        say("build to find out.")
+    say(f"capsule {capsule.sha256}")
+    say(f"recorded verdict {capsule.report.overall_status}")
+    say("The capsule is not signed, so this does not show who made it. Not checked here:")
+    for item in NOT_CHECKED:
+        say(f"  - {item}")
+    return 0 if capsule.plan_rebuilt else 2
 
 
 def evidence_replay(arguments: Namespace) -> int:
@@ -277,12 +290,12 @@ def evidence_replay(arguments: Namespace) -> int:
         runner = DockerRunner(source, capsule.plan.to_json(), capsule.plan.runner, arguments.image)
     result = replay(capsule, runner)
     what = "reran the candidate" if result.reran_candidate else "judged the stored outputs again"
-    print(f"{what}: recorded {result.recorded_status}, now {result.status}")
+    say(f"{what}: recorded {result.recorded_status}, now {result.status}")
     if not result.matches:
         for line in result.differences:
-            print(f"  {line}")
+            say(f"  {line}")
         raise CapsuleError("the replay does not reproduce the recorded report")
-    print("The replay reproduces the recorded report.")
+    say("The replay reproduces the recorded report.")
     return EXIT_CODES[result.status]
 
 
@@ -296,7 +309,7 @@ def report(arguments: Namespace) -> int:
     else:
         raise ReportError("the source must be a capsule (.vpe) or a report (.json)")
     _write(arguments.out, EXPORTERS[arguments.format].export(document))
-    print(f"recorded verdict {document.overall_status}, written to {arguments.out}")
+    say(f"recorded verdict {document.overall_status}, written to {arguments.out}")
     return 0
 
 
@@ -305,16 +318,16 @@ def report(arguments: Namespace) -> int:
 
 def benchmark_list(_: Namespace) -> int:
     for suite in load_corpus().values():
-        print(f"{suite.name} {suite.version}")
+        say(f"{suite.name} {suite.version}")
         for case in suite.cases:
             counts = f"{len(case.document.correct)} correct programs, {len(case.mutants)} mutants"
-            print(f"  {case.name:<22} {counts:<34} {case.contract.metadata.title}")
+            say(f"  {case.name:<22} {counts:<34} {case.contract.metadata.title}")
     return 0
 
 
 def _progress(item: ProgramResult) -> None:
     mark = "  " if item.as_expected else "!!"
-    print(f"{mark} {item.outcome:<21} {item.id}", file=sys.stderr, flush=True)
+    say(f"{mark} {item.outcome:<21} {item.id}", sys.stderr)
 
 
 def benchmark_run(arguments: Namespace) -> int:
@@ -330,23 +343,23 @@ def benchmark_run(arguments: Namespace) -> int:
     if arguments.out:
         _write(arguments.out, result.to_json())
     facts = result.metrics
-    print(f"{result.suite} {result.suite_version}, {len(result.cases)} case(s)")
-    print(
+    say(f"{result.suite} {result.suite_version}, {len(result.cases)} case(s)")
+    say(
         f"  correct programs: {facts['correct_programs']}, "
         f"rejected {facts['correct_programs_rejected']}, "
         f"undecided {facts['correct_programs_undecided']}"
     )
-    print(
+    say(
         f"  mutants: {facts['mutants_killed']} of {facts['mutants_judged']} judged were detected, "
         f"{facts['mutants_excluded']} of {facts['mutants']} excluded"
     )
     for name, count in facts["mutant_outcomes"].items():
-        print(f"    {name:<21} {count}")
-    print(f"  execution: {result.runner_note}")
+        say(f"    {name:<21} {count}")
+    say(f"  execution: {result.runner_note}")
     if facts["unexpected"]:
-        print(f"  differs from the preregistered outcome: {', '.join(facts['unexpected'])}")
+        say(f"  differs from the preregistered outcome: {', '.join(facts['unexpected'])}")
     else:
-        print("  every outcome matches the one that was recorded beforehand")
+        say("  every outcome matches the one that was recorded beforehand")
     return 0 if result.all_as_expected else 1
 
 
@@ -372,10 +385,10 @@ def meta(arguments: Namespace) -> int:
     result = run_meta_suite()
     for item in result.records:
         outcome = "DETECTED" if item.detected else "NOT_DETECTED"
-        print(f"{outcome:<13} {item.level} {item.defect}")
-    print(f"\n{result.detected} of {result.total} seeded verifier defects were detected.")
+        say(f"{outcome:<13} {item.level} {item.defect}")
+    say(f"\n{result.detected} of {result.total} seeded verifier defects were detected.")
     for spot in result.known_blind_spots:
-        print(f"known blind spot: {spot}")
+        say(f"known blind spot: {spot}")
     if arguments.out:
         _write(arguments.out, result.model_dump_json(indent=2).encode("utf-8"))
     return 0 if result.detected == result.total else 1
@@ -385,8 +398,8 @@ def meta(arguments: Namespace) -> int:
 
 
 def runner_build(_: Namespace) -> int:
-    print(f"building {default_image_tag()}", file=sys.stderr, flush=True)
-    print(build_image())
+    say(f"building {default_image_tag()}", sys.stderr)
+    say(build_image())
     return 0
 
 
@@ -396,7 +409,7 @@ def schema(arguments: Namespace) -> int:
 
 
 def doctor(arguments: Namespace) -> int:
-    packages = ("numpy", "scipy", "sympy", "pydantic", "pint", "pyyaml", "jinja2")
+    packages = ("numpy", "scipy", "mpmath", "pydantic", "pint", "pyyaml", "jinja2")
     engine: dict[str, Any] | None = None
     image = None
     problem = None
@@ -420,15 +433,15 @@ def doctor(arguments: Namespace) -> int:
     if arguments.json:
         _print_json(facts)
         return 0 if problem is None else RunnerUnavailableError.exit_code
-    print(f"veriphys {__version__}, Python {facts['python']}, {facts['system']}")
-    print(f"verifier {facts['verifier_digest']}")
-    print("packages " + ", ".join(f"{key} {value}" for key, value in versions.items()))
+    say(f"veriphys {__version__}, Python {facts['python']}, {facts['system']}")
+    say(f"verifier {facts['verifier_digest']}")
+    say("packages " + ", ".join(f"{key} {value}" for key, value in versions.items()))
     if engine is not None:
-        print(f"docker   {engine['server_version']}, seccomp active, limits enforced")
+        say(f"docker   {engine['server_version']}, seccomp active, limits enforced")
     if problem is None:
-        print(f"image    {image}\n\nReady to run candidates in the sandbox.")
+        say(f"image    {image}\n\nReady to run candidates in the sandbox.")
         return 0
-    print(
+    say(
         f"sandbox  NOT READY: {problem}\n\n"
         "Contracts, plans, evidence, predictions and packaged benchmarks work. "
         "'veriphys run' does not, because it never runs a candidate without the sandbox."

@@ -3,8 +3,7 @@
 from __future__ import annotations
 
 import time
-from collections import Counter
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Iterator, Mapping
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
 from functools import lru_cache
@@ -18,6 +17,7 @@ from veriphys.mutation.operators import ModelMutant, generate_mutants, has_added
 from veriphys.oracles.registry import OracleEvaluator, build_oracles, has_added_oracles
 from veriphys.planning.models import FrozenPlan, plan_from_json
 from veriphys.problems import build_problem
+from veriphys.reporting.build import mutation_summary, obligation_records
 from veriphys.reporting.models import (
     CheckRecord,
     MutantRecord,
@@ -29,11 +29,6 @@ from veriphys.runners.base import RunnerBackend
 from veriphys.runners.local import ModelRunner
 from veriphys.validators.registry import has_added_validators
 
-NOTE = (
-    "The score is killed / (killed + survived) over the listed, reviewed defects only. Equivalent, "
-    "invalid, inconclusive, timed-out and failed cases are excluded and counted separately. It "
-    "measures the checks, not the candidate, and is not a probability of correctness."
-)
 # A trusted high-accuracy solution has no step size of its own to refine.
 METHOD_SPECIFIC = frozenset({"convergence_order"})
 
@@ -64,7 +59,7 @@ def judge(
     for with_search in (False, True) if search else (False,):
         stage = "search" if with_search else "fixed"
         records = executor.run(search=with_search, minimise=False, skip_kinds=skip_kinds)
-        obligations = [item for item in executor.obligations(records) if item.check_ids]
+        obligations = [item for item in obligation_records(plan, records) if item.check_ids]
         killers = tuple(item.id for item in obligations if item.required and item.status == "FAIL")
         if killers:
             first = next(r for r in records if r.status == "FAIL" and r.obligation_id in killers)
@@ -99,34 +94,6 @@ def judge(
     return result("SURVIVED", "every required check passed")
 
 
-def summarise(
-    records: Sequence[MutantRecord], not_run: int = 0, reason: str | None = None
-) -> MutationSummary:
-    """Count outcomes. The score is absent when nothing was killed or survived."""
-    counts = Counter(record.status for record in records)
-    by_operator: dict[str, dict[str, int]] = {}
-    kills: Counter[str] = Counter()
-    for record in records:
-        row = by_operator.setdefault(record.operator, {})
-        row[record.status] = row.get(record.status, 0) + 1
-        kills.update(record.killed_by)
-    denominator = counts["KILLED"] + counts["SURVIVED"]
-    return MutationSummary(
-        status="COMPLETED" if records else "NOT_RUN",
-        reason=reason,
-        generated=len(records) + not_run,
-        not_run=not_run,
-        counts=dict(sorted(counts.items())),
-        killed=counts["KILLED"],
-        denominator=denominator,
-        score=counts["KILLED"] / denominator if denominator else None,
-        by_operator=by_operator,
-        kills_by_obligation=dict(sorted(kills.items())),
-        mutants=tuple(records),
-        note=NOTE,
-    )
-
-
 class _Bench:
     """A contract's mutants, with reference values that all of them share."""
 
@@ -135,6 +102,7 @@ class _Bench:
         self.contract, self.plan = contract, plan
         self.mutants = generate_mutants(problem)
         self.oracles = build_oracles(contract, problem)
+        self.output_scale = problem.output_scale
 
     def judge(self, mutant: ModelMutant) -> MutantRecord:
         if mutant.equivalent is not None:
@@ -144,7 +112,7 @@ class _Bench:
                 result = judge(
                     self.contract,
                     self.plan,
-                    ModelRunner(mutant.function, mutant.id),
+                    ModelRunner(mutant.function, self.output_scale, mutant.id),
                     search=self.plan.search.enabled,
                     skip_kinds=METHOD_SPECIFIC,
                     oracles=self.oracles,
@@ -199,9 +167,11 @@ def run_model_mutants(contract: Contract, plan: FrozenPlan, jobs: int = 1) -> Mu
     """
     limit = plan.budgets.max_mutants
     if limit == 0:
-        return summarise([], reason="the contract sets max_mutants to 0")
+        return mutation_summary([], reason="the contract sets max_mutants to 0")
     bench = _Bench(contract, plan)
     deadline = time.monotonic() + plan.budgets.max_seconds
     records = list(_judged(bench, min(limit, len(bench.mutants)), jobs, deadline))
     missed = len(bench.mutants) - len(records)
-    return summarise(records, missed, "the mutant or time budget was reached" if missed else None)
+    return mutation_summary(
+        records, missed, "the mutant or time budget was reached" if missed else None
+    )

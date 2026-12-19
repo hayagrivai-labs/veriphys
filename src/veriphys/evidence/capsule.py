@@ -14,7 +14,7 @@ import zipfile
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from veriphys._version import __version__
 from veriphys.canonical import canonical_json, digest, sha256_bytes
@@ -26,16 +26,17 @@ from veriphys.evidence.graph import evidence_graph
 from veriphys.oracles.graph import OracleGraph
 from veriphys.planning.models import FrozenPlan, plan_from_json
 from veriphys.planning.planner import verifier_digest, verify_plan
+from veriphys.reporting.build import build_report, meta_summary, mutation_summary
 from veriphys.reporting.models import Report, report_from_json
-from veriphys.runners.base import BatchLog
+from veriphys.runners.base import BatchLog, RunnerDescription, RunRecord
 from veriphys.runners.protocol import (
     ExecutionOutcome,
     ExecutionRequest,
-    ProtocolError,
     check_output,
     read_npz_array,
     write_npz_array,
 )
+from veriphys.validators.registry import CONFORMANCE_ID
 
 MAX_MEMBERS = 20_000
 MAX_MEMBER_BYTES = 64_000_000
@@ -51,6 +52,16 @@ RUN_INDEX = "runs/index.json"
 MANIFEST = "manifest.json"
 CHECKSUMS = "checksums/sha256sums.txt"
 
+# What a capsule states and reading it cannot confirm.
+NOT_CHECKED = (
+    "measured values and verdicts of single checks: 'veriphys evidence replay' judges the stored "
+    "outputs again",
+    "that the outputs came from this candidate: 'veriphys evidence replay --candidate' runs it "
+    "again",
+    "mutation and meta-assurance outcomes, the candidate's label, dates, logs and what is said "
+    "about the runner: nothing in the file can confirm these",
+)
+
 _FIXED = {CONTRACT, PLAN, REPORT, ORACLE_GRAPH, EVIDENCE_GRAPH, RUN_INDEX, MANIFEST, CHECKSUMS}
 _PATTERN = re.compile(
     r"^(?:runs/batch-\d{4,6}/(?:log\.txt|environment\.json)|artifacts/[0-9a-f]{64}\.npz)$"
@@ -60,15 +71,6 @@ _SUM_LINE = re.compile(r"^([0-9a-f]{64})  (\S+)$")
 
 def artifact_path(data: bytes) -> str:
     return f"artifacts/{sha256_bytes(data).removeprefix('sha256:')}.npz"
-
-
-@dataclass(frozen=True)
-class RunRecord:
-    """One executed request with its outcome and where the output is stored."""
-
-    request: ExecutionRequest
-    outcome: ExecutionOutcome
-    execution_id: str
 
 
 @dataclass(frozen=True)
@@ -146,7 +148,7 @@ def pack(files: Mapping[str, bytes], report: Report) -> bytes:
             "schema_version": "1.0",
             "product_version": __version__,
             "created_at": report.created_at,
-            "contract_digest": report.contract["digest"],
+            "contract_digest": report.contract.digest,
             "plan_digest": report.plan_digest,
             "candidate_digest": report.candidate.digest,
             "overall_status": report.overall_status,
@@ -290,7 +292,7 @@ def _read_runs(files: Mapping[str, bytes], report: Report) -> tuple[RunRecord, .
                 raise CapsuleError("a stored run status contradicts its output")
             outcome = ExecutionOutcome(request.digest, row["status"], values, row["message"])
             runs.append(RunRecord(request, outcome, row["execution_id"]))
-    except (KeyError, TypeError, IndexError, ProtocolError) as exc:
+    except (KeyError, TypeError, IndexError, AttributeError, ValueError, OverflowError) as exc:
         raise CapsuleError(f"run index is malformed: {type(exc).__name__}") from exc
     if len({run.request.digest for run in runs}) != len(runs):
         raise CapsuleError("run index lists a request twice")
@@ -309,7 +311,7 @@ def _check_links(
         raise CapsuleError("plan content does not match its recorded digest")
     if contract_digest(contract) != plan.contract_digest:
         raise CapsuleError("plan was frozen for a different contract")
-    if report.contract.get("digest") != plan.contract_digest:
+    if report.contract.digest != plan.contract_digest:
         raise CapsuleError("report refers to a different contract")
     if report.plan_digest != plan.plan_digest:
         raise CapsuleError("report refers to a different plan")
@@ -340,12 +342,62 @@ def _check_links(
         raise CapsuleError("report contains a check that the plan does not")
 
 
+def derived_report(
+    contract: Contract, plan: FrozenPlan, report: Report, runs: Sequence[RunRecord]
+) -> Report:
+    """Build a report again from its check records and from what only its author can know."""
+    details = dict(report.runner)
+    details.pop("isolation_note", None)
+    return build_report(
+        contract,
+        plan,
+        created_at=report.created_at,
+        candidate=report.candidate,
+        runner=RunnerDescription(**details),  # type: ignore[arg-type]
+        records=report.checks,
+        runs=runs,
+        artifacts=report.artifacts,
+        mutation=mutation_summary(
+            report.mutation.mutants, report.mutation.not_run, report.mutation.reason
+        ),
+        meta=meta_summary(report.meta_assurance.records, report.meta_assurance.reason),
+        qualification=report.qualification,
+        search=report.execution.get("search_requested") is True,
+        runner_error=cast("str | None", report.execution.get("runner_error")),
+    )
+
+
+def _check_derived(
+    contract: Contract, plan: FrozenPlan, report: Report, runs: Sequence[RunRecord]
+) -> None:
+    """Refuse a report that states anything its check records do not support."""
+    try:
+        expected = derived_report(contract, plan, report, runs).document()
+    except (KeyError, TypeError) as exc:
+        raise CapsuleError("the report does not describe its runner correctly") from exc
+    for name, value in report.document().items():
+        if value != expected[name]:
+            raise CapsuleError(
+                f"report field {name!r} does not follow from the contract, the plan and the checks"
+            )
+    batches = {run.request.digest: run.execution_id for run in runs}
+    for check in report.checks:
+        if not set(check.request_digests) <= set(batches):
+            raise CapsuleError(f"check {check.check_id!r} refers to a run that is not stored")
+        if check.validator_id == CONFORMANCE_ID and set(check.request_digests) != set(batches):
+            raise CapsuleError("the capsule contains a run that no check accounts for")
+        if check.execution_ids != tuple(sorted({batches[key] for key in check.request_digests})):
+            raise CapsuleError(f"check {check.check_id!r} refers to the wrong batches")
+
+
 def read_capsule(path: str | Path) -> Capsule:
     """Read and verify a capsule, or raise :class:`CapsuleError`.
 
     Verification covers archive safety, checksums, schemas, digests, agreement between contract,
     plan, report and stored outputs, and the derivation of every verdict from its check records.
-    It does not re-evaluate outputs; :func:`veriphys.evidence.replay.replay_capsule` does.
+    It does not re-evaluate outputs; :func:`veriphys.evidence.replay.replay_capsule` does. For a
+    capsule of another build only its digests and links can be checked, and ``plan_rebuilt`` is
+    false.
     """
     location = Path(path)
     files = read_members(location)
@@ -374,6 +426,8 @@ def read_capsule(path: str | Path) -> Capsule:
     if canonical_json(evidence_graph(report)) != files[EVIDENCE_GRAPH]:
         raise CapsuleError("evidence graph does not follow from the report")
     runs = _read_runs(files, report)
+    if rebuilt:
+        _check_derived(contract, plan, report, runs)
     return Capsule(
         contract,
         plan,
@@ -391,10 +445,10 @@ def describe(capsule: Capsule) -> dict[str, Any]:
     """Summarise a verified capsule for people and scripts."""
     report = capsule.report
     return {
-        "integrity": "VERIFIED",
+        "integrity": "VERIFIED" if capsule.plan_rebuilt else "PARTLY_VERIFIED",
         "capsule_sha256": capsule.sha256,
         "overall_status": report.overall_status,
-        "contract": report.contract,
+        "contract": report.contract.model_dump(mode="json"),
         "plan_digest": report.plan_digest,
         "candidate": report.candidate.model_dump(mode="json"),
         "created_at": report.created_at,
@@ -403,6 +457,7 @@ def describe(capsule: Capsule) -> dict[str, Any]:
         "runs": len(capsule.runs),
         "members": len(capsule.files),
         "signature": "none; checksums do not identify the author of a capsule",
+        "not_checked": list(NOT_CHECKED),
     }
 
 

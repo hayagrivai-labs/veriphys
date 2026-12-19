@@ -3,96 +3,96 @@
 VeriPhys solves the contract's own equations accurately and applies the frozen checks to that
 solution. If it fails, the contract is at fault: a wrong oracle, a false invariant or a tolerance
 that no correct program could meet. Catching this first avoids rejecting correct candidates.
+
+The opposite mistake is a check that nothing can fail. So each check is also applied to noise as
+large as the solution, and a contract with a check that accepts it is refused.
 """
 
 from __future__ import annotations
 
+import time
 from typing import Any
 
-import sympy
+import numpy as np
 
 from veriphys.assurance.executor import PlanExecutor
-from veriphys.contracts.expressions import Node, parse_expression, to_sympy
+from veriphys.contracts.expressions import Node, parse_expression
 from veriphys.contracts.models import Contract, ExpressionOracle
+from veriphys.contracts.precise import constant, jet, number, variable
 from veriphys.errors import ContractError
 from veriphys.mutation.engine import METHOD_SPECIFIC
 from veriphys.mutation.operators import solution
+from veriphys.oracles.registry import OracleEvaluator, build_oracles
 from veriphys.planning.models import FrozenPlan
 from veriphys.problems import CasePoint, DiffusionProblem, OdeSystem, build_problem
+from veriphys.reporting.build import NOISE_PREFIX
 from veriphys.reporting.models import QualificationRecord
-from veriphys.runners.local import ModelRunner
+from veriphys.runners.local import ModelFunction, ModelRunner
+from veriphys.runners.protocol import ExecutionRequest, FloatArray
 
 # Ten times the tolerance of the DOP853 oracle. With equal settings both would give identical
 # numbers, and a limit that no program can meet would go unnoticed.
 QUALIFICATION_RTOL = 1e-11
-PRECISION = 40
+# Largest residual of an exact solution. The arithmetic has 50 digits.
 EXACT = 1e-25
-# The fractions of the interval at which symbolic residuals are evaluated.
+# The fractions of the interval at which residuals are evaluated.
 PROBES = ("0.137", "0.5", "0.911")
+# Points per check for the noise control. One could be uninformative, for example a zero solution.
+NOISE_POINTS = 3
+# These do not look at the size of the output, or may be wide on purpose.
+MAY_PASS_NOISE = frozenset(
+    {"dimensional_consistency", "output_conformance", "repeatability", "stability_or_domain"}
+)
 
 
-def _table(names: set[str]) -> dict[str, Any]:
-    return {name: sympy.Symbol(name, real=True) for name in names}
-
-
-def _relative(expression: Any, scale: Any, values: dict[Any, Any]) -> float:
-    residual = abs(sympy.N(expression.subs(values), PRECISION))
-    size = abs(sympy.N(scale.subs(values), PRECISION))
-    return float(residual / (1 + size))
-
-
-def _values(table: dict[str, Any], numbers: dict[str, float]) -> dict[Any, Any]:
-    return {table[name]: sympy.Rational(repr(value)) for name, value in numbers.items()}
+def _relative(residual: Any, scale: Any = 0) -> float:
+    return float(abs(residual) / (1 + abs(scale)))
 
 
 def _ode_residual(system: OdeSystem, nodes: dict[str, Node], points: list[CasePoint]) -> float:
-    names = {system.time, *system.parameter_symbols.values(), *system.initial_symbols.values()}
-    table = _table(names)
-    time = table[system.time]
-    exact = {state: to_sympy(nodes[state], table) for state in system.states}
-    full = {**table, **exact}
     grid = system.problem.grid
-    start = sympy.Rational(repr(float(grid.start)))
-    width = sympy.Rational(repr(float(grid.stop))) - start
+    start = number(float(grid.start))
+    width = number(float(grid.stop)) - start
     worst = 0.0
     for point in points:
-        values = _values(table, system.environment(system.request(point)))
+        numbers = system.environment(system.request(point))
+        known = {name: constant(number(float(value))) for name, value in numbers.items()}
+        for probe in PROBES:
+            at = {**known, system.time: variable(start + number(probe) * width)}
+            exact = {state: jet(nodes[state], at) for state in system.states}
+            for state in system.states:
+                rate = jet(system.derivatives[state], {**at, **exact})[0]
+                worst = max(worst, _relative(exact[state][1] - rate, rate))
+        at = {**known, system.time: constant(start)}
         for state in system.states:
-            rate = to_sympy(system.derivatives[state], full)
-            residual = sympy.diff(exact[state], time) - rate
-            for probe in PROBES:
-                at = {**values, time: start + sympy.Rational(probe) * width}
-                worst = max(worst, _relative(residual, rate, at))
-            initial = exact[state] - table[system.initial_symbols[state]]
-            worst = max(worst, _relative(initial, sympy.Integer(0), {**values, time: start}))
+            declared = known[system.initial_symbols[state]][0]
+            worst = max(worst, _relative(jet(nodes[state], at)[0] - declared))
     return worst
 
 
 def _pde_residual(problem: DiffusionProblem, node: Node, points: list[CasePoint]) -> float:
     spec = problem.problem
-    table = _table({spec.space, spec.time, *problem.parameter_symbols.values()})
-    x, t = table[spec.space], table[spec.time]
-    exact = to_sympy(node, table)
-    source = to_sympy(problem.source, table)
-    residual = sympy.diff(exact, t) - table[spec.diffusivity] * sympy.diff(exact, x, 2) - source
-    length = table[spec.length]
-    sides = (
-        exact.subs(t, 0) - to_sympy(problem.initial, table),
-        exact.subs(x, 0) - to_sympy(problem.left, table),
-        exact.subs(x, length) - to_sympy(problem.right, table),
-    )
+    zero = number("0")
     worst = 0.0
     for point in points:
-        values = _values(table, problem.environment(problem.request(point)))
+        numbers = problem.environment(problem.request(point))
+        known = {name: constant(number(float(value))) for name, value in numbers.items()}
+        length, diffusivity = known[spec.length][0], known[spec.diffusivity][0]
+
+        def value(expression: Node, x: Any, t: Any, known: Any = known) -> Any:
+            return jet(expression, {**known, spec.space: x, spec.time: t})
+
         for probe in PROBES:
-            share = sympy.Rational(probe)
-            at = {
-                **values,
-                x: share * values[length],
-                t: share * sympy.Rational(repr(float(spec.grid.stop))),
-            }
-            worst = max(worst, _relative(residual, source, at))
-            worst = max(worst, *(_relative(side, sympy.Integer(0), at) for side in sides))
+            x, t = number(probe) * length, number(probe) * number(float(spec.grid.stop))
+            rate = value(node, constant(x), variable(t))[1]
+            curvature = value(node, variable(x), constant(t))[2]
+            source = value(problem.source, constant(x), constant(t))[0]
+            worst = max(worst, _relative(rate - diffusivity * curvature - source, source))
+            for expected, at_x, at_t in (
+                (problem.initial, x, zero), (problem.left, zero, t), (problem.right, length, t),
+            ):  # fmt: skip
+                side = (constant(at_x), constant(at_t))
+                worst = max(worst, _relative(value(node, *side)[0] - value(expected, *side)[0]))
     return worst
 
 
@@ -127,11 +127,67 @@ def qualify_oracle_expressions(contract: Contract, plan: FrozenPlan) -> list[Qua
     return records
 
 
+def noise(exact: ModelFunction) -> ModelFunction:
+    """An obviously wrong model: the accurate solution plus random errors of its own size.
+
+    Errors lie between one and two times the largest value of the component, with random sign, and
+    differ between requests. The generator is seeded by the request, so a run can be repeated.
+    """
+
+    def function(request: ExecutionRequest) -> FloatArray:
+        values = exact(request)
+        random = np.random.default_rng(int(request.digest[-16:], 16))
+        whole = len(request.axes) > 1  # a field is one component; ODE states are rows
+        size = np.max(np.abs(values), axis=None if whole else 1, keepdims=True)
+        size = np.where(size > 0, size, float(np.max(np.abs(values))) or 1.0)
+        signs = random.choice([-1.0, 1.0], values.shape)
+        return np.asarray(values + size * signs * random.uniform(1.0, 2.0, values.shape))
+
+    return function
+
+
+def _rejects_noise(
+    contract: Contract,
+    plan: FrozenPlan,
+    exact: ModelFunction,
+    oracles: dict[str, OracleEvaluator],
+) -> list[QualificationRecord]:
+    """Apply each check to noise at a few of its points. A check that passes cannot fail."""
+    few = plan.model_copy(
+        update={
+            "checks": tuple(
+                item.model_copy(update={"points": item.points[:NOISE_POINTS]})
+                for item in plan.checks
+                if item.kind not in MAY_PASS_NOISE
+            )
+        }
+    )
+    runner = ModelRunner(noise(exact), build_problem(contract).output_scale, "noise")
+    executor = PlanExecutor(contract, few, runner, oracles=oracles)
+    return [
+        QualificationRecord(
+            check_id=f"{NOISE_PREFIX}{item.check_id}",
+            status="FAIL" if item.status == "PASS" else "PASS",
+            ratio=None,
+            summary=(
+                f"accepts noise as large as the solution: {item.summary}"
+                if item.status == "PASS"
+                else "does not accept noise as large as the solution"
+            ),
+        )
+        for item in executor.run(search=False, minimise=False, skip_kinds=METHOD_SPECIFIC)
+        if item.mode == "fixed"
+    ]
+
+
 def qualify(contract: Contract, plan: FrozenPlan) -> list[QualificationRecord]:
-    """Return qualification results without raising."""
+    """Return qualification results without raising, within the time budget of the plan."""
     records = qualify_oracle_expressions(contract, plan)
-    runner = ModelRunner(solution(build_problem(contract), QUALIFICATION_RTOL))
-    executor = PlanExecutor(contract, plan, runner)
+    problem = build_problem(contract)
+    oracles = build_oracles(contract, problem, time.monotonic() + plan.budgets.max_seconds)
+    exact = _remembered(solution(problem, QUALIFICATION_RTOL))
+    runner = ModelRunner(exact, problem.output_scale)
+    executor = PlanExecutor(contract, plan, runner, oracles=oracles)
     for item in executor.run(search=False, minimise=False, skip_kinds=METHOD_SPECIFIC):
         if item.mode == "search":
             continue
@@ -141,17 +197,47 @@ def qualify(contract: Contract, plan: FrozenPlan) -> list[QualificationRecord]:
                 check_id=item.check_id, status=item.status, ratio=ratio, summary=item.summary
             )
         )
+    if all(item.status == "PASS" for item in records):
+        records += _rejects_noise(contract, plan, exact, oracles)
     return records
+
+
+def _remembered(function: ModelFunction) -> ModelFunction:
+    """Solve each request once, and stop solving after the first failure.
+
+    One input without an accurate solution is enough to refuse the contract, and a failed attempt
+    is the most expensive kind. The caller must not change the returned array.
+    """
+    known: dict[str, FloatArray] = {}
+    failures: list[ArithmeticError] = []
+
+    def wrapper(request: ExecutionRequest) -> FloatArray:
+        if failures:
+            raise failures[0]
+        if request.digest not in known:
+            try:
+                known[request.digest] = function(request)
+            except ArithmeticError as exc:
+                failures.append(exc)
+                raise
+        return known[request.digest]
+
+    return wrapper
 
 
 def require_qualified(contract: Contract, plan: FrozenPlan) -> list[QualificationRecord]:
-    """Raise if an accurate solution of the contract fails the contract's own checks."""
+    """Raise if the contract rejects an accurate solution of itself, or accepts noise."""
     records = qualify(contract, plan)
     bad = [item for item in records if item.status != "PASS"]
-    if bad:
-        listing = "; ".join(f"{item.check_id} is {item.status} ({item.summary})" for item in bad)
+    if not bad:
+        return records
+    listing = "; ".join(f"{item.check_id} is {item.status} ({item.summary})" for item in bad)
+    if any(item.check_id.startswith(NOISE_PREFIX) for item in bad):
         raise ContractError(
-            "the contract contradicts itself: an accurate solution of its own equations does not "
-            f"pass its checks. Review the oracle, predicate or tolerance. {listing}"
+            "the contract has checks that cannot fail. Review the predicate or tolerance. "
+            + listing
         )
-    return records
+    raise ContractError(
+        "the contract contradicts itself: an accurate solution of its own equations does not "
+        f"pass its checks. Review the oracle, predicate or tolerance. {listing}"
+    )

@@ -48,8 +48,22 @@ def _fail(code: str, message: str) -> ContractError:
     return ContractError(message, [Diagnostic("error", code, "$", message)])
 
 
-def _check_yaml_graph(root: yaml.Node) -> None:
-    """Reject deep, huge, aliased or duplicate-key documents before constructing objects."""
+def _check_tag(loader: _ContractLoader, node: yaml.Node) -> None:
+    """Refuse a node whose tag was written by hand, unless it says what is true anyway."""
+    if isinstance(node, yaml.ScalarNode):
+        plain = node.style is None
+        expected = loader.resolve(  # type: ignore[no-untyped-call]
+            yaml.ScalarNode, node.value, (plain, not plain)
+        )
+    else:
+        kind = "map" if isinstance(node, yaml.MappingNode) else "seq"
+        expected = f"tag:yaml.org,2002:{kind}"
+    if node.tag != expected:
+        raise _fail("document.tag", f"YAML tags are not supported: {node.tag[:80]}")
+
+
+def _check_yaml_graph(loader: _ContractLoader, root: yaml.Node) -> None:
+    """Reject deep, huge, aliased, tagged or duplicate-key documents before building objects."""
     seen: set[int] = set()
     aliases = 0
     count = 0
@@ -66,6 +80,7 @@ def _check_yaml_graph(root: yaml.Node) -> None:
             if aliases > MAX_ALIASES:
                 raise _fail("document.aliases", f"more than {MAX_ALIASES} alias expansions")
         seen.add(id(node))
+        _check_tag(loader, node)
         if isinstance(node, yaml.MappingNode):
             keys: set[str] = set()
             for key, value in node.value:
@@ -85,10 +100,12 @@ def _load_yaml(text: str) -> Any:
         root = loader.get_single_node()
         if root is None:
             raise _fail("document.empty", "document is empty")
-        _check_yaml_graph(root)
+        _check_yaml_graph(loader, root)
         return loader.construct_document(root)
     except yaml.YAMLError as exc:
         raise _fail("document.yaml", f"invalid or unsafe YAML: {exc}") from exc
+    except ValueError as exc:  # for example an integer with thousands of digits
+        raise _fail("document.yaml", f"a value cannot be read: {exc}") from exc
     except RecursionError as exc:
         raise _fail("document.too_deep", "document nesting is too deep") from exc
     finally:
@@ -133,11 +150,15 @@ def _check_plain(data: Any) -> None:
             raise _fail("document.too_deep", f"document nesting exceeds {MAX_DEPTH} levels")
         if isinstance(value, dict):
             stack.extend((item, depth + 1) for item in value.values())
+            stack.extend((key, depth) for key in value)
+        elif isinstance(value, str):
+            if any("\ud800" <= char <= "\udfff" for char in value):
+                raise _fail("document.encoding", "text contains half of a surrogate pair")
         elif isinstance(value, list):
             stack.extend((item, depth + 1) for item in value)
         elif isinstance(value, float) and not math.isfinite(value):
             raise _fail("document.non_finite", "NaN and infinity are not allowed")
-        elif not (value is None or isinstance(value, (bool, int, float, str))):
+        elif not (value is None or isinstance(value, (bool, int, float))):
             raise _fail("document.type", f"unsupported value of type {type(value).__name__}")
 
 

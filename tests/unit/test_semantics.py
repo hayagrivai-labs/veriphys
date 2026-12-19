@@ -8,6 +8,7 @@ from veriphys.contracts.semantics import require_valid, validate_contract
 from veriphys.errors import ContractError
 
 DECAY, OSCILLATOR, HEAT = "exponential-decay", "damped-oscillator", "heat-mms"
+HARMONIC = "harmonic-oscillator"
 
 
 def claim(document, name):
@@ -46,6 +47,11 @@ CASES = [
         rate=50.0), "domain.case"),
     (DECAY, lambda d: d["verification"]["sampling"]["explicit_cases"][0]["parameters"].update(
         spin=1.0), "link.input"),
+    (DECAY, lambda d: d["problem"]["grid"].update(start=1e17, stop=1e17 + 100),
+     "domain.resolution"),
+    (HEAT, lambda d: d["problem"]["grid"].update(stop=2.0), "domain.resolution"),
+    (HEAT, lambda d: claim(d, "heat.order")["predicate"].update(levels=[11, 21, 41, 81, 161, 321]),
+     "domain.resolution"),
     # -- symbols and links
     (DECAY, lambda d: parameter(d, "rate").update(symbol="y"), "link.duplicate"),
     (DECAY, lambda d: parameter(d, "rate").update(symbol="pi"), "symbol.reserved"),
@@ -68,6 +74,8 @@ CASES = [
      "unit.inconsistent"),
     (DECAY, lambda d: oracle(d, "closed_form")["implementation"]["expressions"].update(
         y="y0*exp(-k)"), "unit.inconsistent"),
+    (HARMONIC, lambda d: d["problem"]["variables"][1].update(unit="mm"), "unit.scale"),
+    (DECAY, lambda d: parameter(d, "rate").update(unit="1/min"), "unit.scale"),
     # -- claims that would prove nothing
     (DECAY, lambda d: claim(d, "decay.linearity")["predicate"].update(constants={"a": 1.0}),
      "claim.vacuous"),
@@ -82,6 +90,16 @@ CASES = [
     (DECAY, lambda d: [c.update(required=False) for c in d["claims"]], "claim.none_required"),
     (DECAY, lambda d: d.update(obligations=[
         {"id": "weak", "claim_id": "decay.bound", "required": False}]), "claim.weakened"),
+    (DECAY, lambda d: d.update(obligations=[
+        {"id": "tight", "claim_id": "decay.reference", "required": False},
+        {"id": "loose", "claim_id": "decay.reference", "required": True}]), "claim.weakened"),
+    (DECAY, lambda d: d.update(obligations=[
+        {"id": "strong", "claim_id": "decay.order", "required": True}]), "claim.weakened"),
+    (DECAY, lambda d: claim(d, "decay.monotone")["predicate"].update(quantity="k", unit="1/s"),
+     "claim.vacuous"),
+    (DECAY, lambda d: claim(d, "decay.linearity")["predicate"].update(
+        initial_conditions={"y": "y0"}, expected={"y": "y"}), "claim.vacuous"),
+    (DECAY, lambda d: d.update(claims=[claim(d, "decay.units")]), "claim.vacuous"),
     # -- tolerances
     (DECAY, lambda d: d["verification"]["tolerances"].pop("decay.reference"), "tolerance.missing"),
     (DECAY, lambda d: d["verification"]["tolerances"]["decay.reference"].update(
@@ -93,6 +111,9 @@ CASES = [
      "oracle.kind"),
     (DECAY, lambda d: claim(d, "decay.reference")["predicate"].update(oracle="dop853"),
      "oracle.kind"),
+    (DECAY, lambda d: oracle(d, "dop853").update(kind="analytical"), "oracle.kind"),
+    (OSCILLATOR, lambda d: parameter(d, "damping").update(
+        constraint={"gte": -1.0}, range={"min": -0.1, "max": 8.0}), "oracle.domain"),
     (DECAY, lambda d: oracle(d, "dop853")["implementation"].update(name="my.oracle"),
      "oracle.unknown"),
     (DECAY, lambda d: oracle(d, "dop853")["implementation"].update(

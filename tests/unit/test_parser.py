@@ -31,10 +31,16 @@ def code(data: str | bytes, *, is_json: bool = False) -> str:
         "a: !!python/name:os.system ''",
         "a: !!python/object/new:subprocess.Popen [['echo']]",
         "a: !unknown x",
+        "a: !!int abc",
+        "a: !!float abc",
+        "a: !!bool maybe",
+        "a: !!timestamp x",
+        "a: !!set {x, y}",
+        "a: !!int '7'",
     ],
 )
 def test_yaml_tags_never_create_objects(text):
-    assert code(text) == "document.yaml"
+    assert code(text) == "document.tag"
 
 
 def test_alias_bomb_is_stopped_before_expansion():
@@ -59,6 +65,8 @@ def test_alias_bomb_is_stopped_before_expansion():
         ("a: -.inf", "document.non_finite"),
         ("a: " + "[" * 40 + "]" * 40, "document.too_deep"),
         (b"a: \xff", "document.encoding"),
+        ('a: "\\ud800"', "document.encoding"),
+        ("a: " + "9" * 5000, "document.yaml"),
     ],
 )
 def test_malformed_yaml(text, expected):
@@ -75,6 +83,9 @@ def test_malformed_yaml(text, expected):
         ('{"a": ' + "[" * 60 + "]" * 60 + "}", "document.too_deep"),
         ("{", "document.json"),
         ("[1]", "document.root"),
+        ('{"a": "\\ud800"}', "document.encoding"),
+        ('{"\\ud800": 1}', "document.encoding"),
+        ('{"a": ' + "9" * 5000 + "}", "document.json"),
     ],
 )
 def test_malformed_json(text, expected):

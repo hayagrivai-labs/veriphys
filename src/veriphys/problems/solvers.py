@@ -18,6 +18,10 @@ from veriphys.problems.ode import OdeSystem, Rhs
 from veriphys.problems.pde import DiffusionProblem
 from veriphys.runners.protocol import ExecutionRequest, FloatArray
 
+# Enough for every packaged case many times over. A stiff problem, for which an explicit method is
+# the wrong tool, reaches it within seconds.
+MAX_EVALUATIONS = 200_000
+
 
 class SolverFailure(ArithmeticError):
     """A trusted solver could not produce a finite solution."""
@@ -34,8 +38,19 @@ def solve_ode_dop853(
 ) -> FloatArray:
     """Integrate with SciPy's DOP853 at tight tolerances."""
     times = np.asarray(request.axis("t"))
-    function = system.rhs(system.environment(request), derivatives)
+    rate = system.rhs(system.environment(request), derivatives)
     start = request.initial_state if initial_state is None else initial_state
+    used = 0
+
+    def function(t: float, y: FloatArray) -> list[float]:
+        nonlocal used
+        used += 1
+        if used > MAX_EVALUATIONS:
+            raise SolverFailure(
+                f"DOP853 needs more than {MAX_EVALUATIONS} evaluations; the problem may be stiff"
+            )
+        return rate(t, y)
+
     with np.errstate(all="ignore"):
         result = solve_ivp(
             function,

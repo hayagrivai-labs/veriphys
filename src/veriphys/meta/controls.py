@@ -272,7 +272,11 @@ def controls() -> tuple[Control, ...]:
 def verdict(validator: Validator, control: Control) -> Verdict:
     """Apply one validator to one control at the points of the reduced plan."""
     check, context = bench(control.case).contexts[control.kind]
-    session = ExecutionSession(ModelRunner(control.function), max_cases=1000, max_seconds=300)
+    session = ExecutionSession(
+        ModelRunner(control.function, bench(control.case).problem.output_scale),
+        max_cases=1000,
+        max_seconds=300,
+    )
     points = [item.to_point() for item in check.points]
     results = evaluate_points(validator, control.context or context, points, session)
     statuses = {item.status for item in results}

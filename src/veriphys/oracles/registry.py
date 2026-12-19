@@ -6,15 +6,16 @@ Candidate directories are never searched for oracles. Installed code can add one
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from dataclasses import dataclass
-from typing import Any
+import time
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
+from typing import Any, Literal
 
 import numpy as np
 
 from veriphys.canonical import digest
 from veriphys.contracts.expressions import compile_expression, parse_expression
-from veriphys.contracts.models import DIMENSIONS, BuiltinOracle, Contract, Oracle
+from veriphys.contracts.models import DIMENSIONS, Bounds, BuiltinOracle, Contract, Oracle
 from veriphys.errors import ContractError
 from veriphys.oracles.closed_form import damped_oscillator
 from veriphys.problems import DiffusionProblem, OdeSystem, ProblemView
@@ -36,6 +37,8 @@ class OracleProvider:
     """A trusted oracle and the dependencies it is known to have.
 
     ``known`` lists dependencies by dimension. A contract can add to them and cannot hide them.
+    ``kind`` must be repeated by the contract. ``parameters`` names the parameters the oracle reads
+    and the values for which it is defined; a contract must not allow others.
     """
 
     name: str
@@ -44,7 +47,8 @@ class OracleProvider:
     summary: str
     evaluate: Callable[[Any, ExecutionRequest], FloatArray]
     known: dict[str, tuple[str, ...]]
-    parameters: frozenset[str] = frozenset()
+    kind: Literal["analytical", "manufactured", "numerical"]
+    parameters: Mapping[str, Bounds] = field(default_factory=dict)
     states: tuple[str, ...] = ()
 
 
@@ -79,7 +83,8 @@ _PACKAGED = (
             libraries=("numpy",),
             discretisation=(),
         ),
-        frozenset({"mass", "damping", "stiffness"}),
+        "analytical",
+        {"mass": Bounds(gt=0), "damping": Bounds(gte=0), "stiffness": Bounds(gt=0)},
         ("x", "v"),
     ),
     OracleProvider(
@@ -94,6 +99,7 @@ _PACKAGED = (
             libraries=("numpy", "scipy"),
             discretisation=("explicit Runge-Kutta 8(5,3), adaptive step",),
         ),
+        "numerical",
     ),
     OracleProvider(
         "ode.linear.matrix_exponential",
@@ -107,6 +113,7 @@ _PACKAGED = (
             libraries=("numpy", "scipy"),
             discretisation=("matrix exponential, scaling and squaring",),
         ),
+        "numerical",
     ),
     OracleProvider(
         "pde.diffusion_1d.crank_nicolson",
@@ -120,6 +127,7 @@ _PACKAGED = (
             libraries=("numpy", "scipy"),
             discretisation=("Crank-Nicolson in time, second-order central in space",),
         ),
+        "numerical",
     ),
 )
 BUILTINS: dict[str, OracleProvider] = {item.name: item for item in _PACKAGED}
@@ -164,9 +172,10 @@ def effective_provenance(oracle: Oracle) -> dict[str, tuple[str, ...] | None]:
 class OracleEvaluator:
     """Evaluates one oracle of a contract on execution requests, with a small cache."""
 
-    def __init__(self, problem: ProblemView, oracle: Oracle) -> None:
+    def __init__(self, problem: ProblemView, oracle: Oracle, deadline: float | None = None) -> None:
         self.problem = problem
         self.oracle = oracle
+        self.deadline = deadline
         self._cache: dict[str, FloatArray] = {}
         self._builtin: OracleProvider | None = None
         if isinstance(oracle.implementation, BuiltinOracle):
@@ -183,7 +192,12 @@ class OracleEvaluator:
         """Return reference values in contract units, or raise if they are not finite."""
         key = request.digest
         if key not in self._cache:
-            values = self._compute(request)
+            if self.deadline is not None and time.monotonic() > self.deadline:
+                raise ContractError(f"oracle {self.oracle.id!r} exceeds the time budget")
+            try:
+                values = self._compute(request)
+            except (ArithmeticError, ValueError) as exc:
+                raise ContractError(f"oracle {self.oracle.id!r} failed: {exc}") from exc
             if values.shape != request.shape or not np.isfinite(values).all():
                 raise ContractError(f"oracle {self.oracle.id!r} is not finite on the domain")
             if len(self._cache) >= 1024:
@@ -206,6 +220,11 @@ class OracleEvaluator:
         return np.array(rows, dtype=np.float64)
 
 
-def build_oracles(contract: Contract, problem: ProblemView) -> dict[str, OracleEvaluator]:
-    """Create evaluators for every oracle of a contract."""
-    return {item.id: OracleEvaluator(problem, item) for item in contract.oracles}
+def build_oracles(
+    contract: Contract, problem: ProblemView, deadline: float | None = None
+) -> dict[str, OracleEvaluator]:
+    """Create evaluators for every oracle of a contract.
+
+    After ``deadline``, a reading of ``time.monotonic``, they refuse to compute new values.
+    """
+    return {item.id: OracleEvaluator(problem, item, deadline) for item in contract.oracles}

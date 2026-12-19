@@ -68,7 +68,8 @@ def test_energy_falls_at_the_rate_the_equation_implies(name):
     x, v = damped_oscillator(t, mass, damping, stiffness, 1.0, -0.5)
     energy = 0.5 * mass * v**2 + 0.5 * stiffness * x**2
     assert np.all(np.diff(energy) <= 1e-14 * energy[0])
-    dissipated = np.trapezoid(damping * v**2, t)
+    power = damping * v**2
+    dissipated = np.sum((power[1:] + power[:-1]) / 2 * np.diff(t))
     assert energy[0] - energy[-1] == pytest.approx(dissipated, rel=2e-3, abs=1e-13)
 
 

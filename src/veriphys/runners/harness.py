@@ -28,6 +28,9 @@ import zipfile
 import numpy as np
 
 MAGIC = b"VPHYS1\n"
+STATUSES = (
+    "OK", "INVALID_OUTPUT", "CANDIDATE_EXCEPTION", "LOAD_ERROR", "TIMEOUT", "RESOURCE_LIMIT",
+)  # fmt: skip
 
 
 def pack(header: dict, array: bytes = b"") -> bytes:
@@ -142,14 +145,51 @@ def read_child(descriptor: int, deadline: float, limit: int) -> tuple[bytes, str
     return bytes(data[:needed]), ""
 
 
-def reap() -> None:
-    """Collect dead orphans. As process 1 of the container, only this process can do it, and
-    uncollected ones would use up the process limit of later cases."""
+def rebuilt(frame: bytes, index: int) -> bytes | None:
+    """Write a child's frame again from its status, message and array only.
+
+    The candidate shares the child process and can write anything there. Nothing else it adds
+    leaves the container, and it cannot answer for another case.
+    """
+    prefix = len(MAGIC) + 16
+    size = struct.unpack(">QQ", frame[len(MAGIC) : prefix])[0]
     try:
-        while os.waitpid(-1, os.WNOHANG)[0]:
-            pass
-    except ChildProcessError:
+        header = json.loads(frame[prefix : prefix + size].decode("utf-8"))
+        status, message = header["status"], header["message"]
+    except (ValueError, RecursionError, KeyError, TypeError):
+        return None
+    if status not in STATUSES or not isinstance(message, str):
+        return None
+    array = frame[prefix + size :] if status == "OK" else b""
+    return pack({"index": index, "status": status, "message": message[:500]}, array)
+
+
+def stop_case(child: int) -> int:
+    """End a case with everything it started, and return the exit status of its process.
+
+    As process 1 of a container, the harness owns every other process in it. It kills them all,
+    including those that left the group of the case, and collects them, because dead processes
+    also count towards the process limit of later cases.
+    """
+    alone = os.getpid() == 1
+    try:
+        if alone:
+            os.kill(-1, signal.SIGKILL)
+        else:
+            os.killpg(child, signal.SIGKILL)
+    except (ProcessLookupError, PermissionError):
         pass
+    try:
+        os.kill(child, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+    code = os.waitpid(child, 0)[1]
+    while alone:
+        try:
+            os.waitpid(-1, 0)
+        except ChildProcessError:
+            break
+    return code
 
 
 def run_forked(job: dict, candidate_dir: str, request: dict, results: int) -> bytes:
@@ -168,18 +208,12 @@ def run_forked(job: dict, candidate_dir: str, request: dict, results: int) -> by
     deadline = time.monotonic() + job["case_seconds"]
     data, problem = read_child(reader, deadline, job["max_array_bytes"] + 200_000)
     os.close(reader)
-    try:
-        os.killpg(child, signal.SIGKILL)
-    except (ProcessLookupError, PermissionError):
-        pass
-    try:
-        os.kill(child, signal.SIGKILL)
-    except ProcessLookupError:
-        pass
-    code = os.waitpid(child, 0)[1]
-    reap()
+    code = stop_case(child)
     if not problem:
-        return data
+        frame = rebuilt(data, request["index"])
+        if frame is not None:
+            return frame
+        problem = "GARBLED"
     status, message = {
         "TIMEOUT": ("TIMEOUT", f"no result within {job['case_seconds']:g} s"),
         "TOO_LARGE": ("RESOURCE_LIMIT", "output array is too large"),

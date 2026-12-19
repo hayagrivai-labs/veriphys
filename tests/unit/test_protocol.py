@@ -13,6 +13,7 @@ from hypothesis import strategies as st
 from support import contract_of
 
 from veriphys.problems import build_problem
+from veriphys.runners import harness
 from veriphys.runners.process import ProcessResult, batch_log, decode_outcomes, stream_limit
 from veriphys.runners.protocol import (
     FRAME_MAGIC,
@@ -65,10 +66,41 @@ def test_pickled_objects_are_never_loaded():
         npz(np.zeros((500, 500))),
         npz(np.zeros((500, 500)), compression=zipfile.ZIP_DEFLATED),
     ],
+    ids=["empty", "text", "other-name", "path", "too-large", "compressed"],
 )
 def test_bad_archives(data):
     with pytest.raises(ProtocolError):
         read_npz_array(data, 10_000)
+
+
+@pytest.mark.parametrize(
+    "method",
+    [zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED, zipfile.ZIP_BZIP2, zipfile.ZIP_LZMA],
+    ids=["stored", "deflate", "bzip2", "lzma"],
+)
+def test_damaged_archives_never_crash_the_reader(method):
+    """Damaged compressed data once raised errors of the decompressors."""
+    data = npz(np.linspace(0, 1, 40)[None, :], compression=method)
+    if method != zipfile.ZIP_STORED:
+        with pytest.raises(ProtocolError, match="compressed"):
+            read_npz_array(data, 10_000)
+    generator = np.random.default_rng(1)
+    for _ in range(1500):
+        damaged = bytearray(data)
+        for _ in range(generator.integers(1, 5)):
+            damaged[generator.integers(len(damaged))] = generator.integers(256)
+        try:
+            read_npz_array(bytes(damaged), 10_000)
+        except ProtocolError:
+            continue
+
+
+def test_encrypted_members_are_refused():
+    data = bytearray(npz(np.zeros((1, 5))))
+    data[6] |= 1
+    data[data.index(b"PK\x01\x02") + 8] |= 1
+    with pytest.raises(ProtocolError, match="encrypted"):
+        read_npz_array(bytes(data), 10_000)
 
 
 def test_header_must_match_the_data():
@@ -122,8 +154,13 @@ def test_arbitrary_bytes_never_crash_the_frame_parser(data):
         frame(b"not json"),
         frame(b"[1]"),
         frame(b"[" * 60_000),
+        frame(b'{"index": NaN}'),
+        frame(b'{"index": Infinity}'),
+        frame(b'{"index": ' + b"9" * 5000 + b"}"),
     ],
-)
+    ids=["text", "huge-header", "huge-array", "no-json", "list", "deep", "nan", "infinity",
+         "long-integer"],
+)  # fmt: skip
 def test_bad_frames(data):
     with pytest.raises(ProtocolError):
         parse_frames(data, 1000)
@@ -134,11 +171,59 @@ def test_incomplete_last_frame_keeps_the_complete_ones():
     assert parse_frames(data, 1000) == [({"a": 1}, b"")]
 
 
-def outcomes(stdout: bytes, *, stopped_by=None, code=0, memory=False):
+def decoded(stdout: bytes, *, stopped_by=None, code=0, memory=False):
     problem = build_problem(contract_of("exponential-decay"))
     request = problem.request(problem.nominal(), resolution=5)
     result = ProcessResult(stdout, b"", code, stopped_by)
-    return decode_outcomes([request], result, 10_000, memory)[0][0]
+    return decode_outcomes([request], result, 10_000, memory)
+
+
+def outcomes(stdout: bytes, **options):
+    return decoded(stdout, **options)[0][0]
+
+
+def test_a_candidate_cannot_replace_the_recorded_environment():
+    """The harness sends its description first. Any later one was written by the candidate."""
+    begin = {"kind": "begin", "python": "3.12.1", "numpy": "2.3.0", "other": 1}
+    forged = {"kind": "begin", "python": "2.7.18", "platform": "certified"}
+    good = frame({"index": 0, "status": "OK"}, write_npz_array(np.zeros((1, 5))))
+    (item,), environment = decoded(frame(begin) + frame(forged) + good)
+    assert item.ok and environment == {"python": "3.12.1", "numpy": "2.3.0"}
+    _, environment = decoded(good + frame(forged))
+    assert environment == {}
+
+
+def test_the_recorded_environment_is_short_printable_text():
+    begin = {"kind": "begin", "python": "\x1b[2J" + "3" * 900, "variables": ["A", 5, "\x00B"]}
+    _, environment = decoded(frame(begin))
+    assert len(environment["python"]) <= 100 and "\x1b" not in environment["python"]
+    assert all(isinstance(item, str) and item.isprintable() for item in environment["variables"])
+
+
+@pytest.mark.parametrize(
+    "child",
+    [
+        b"not json",
+        b"[1]",
+        b'{"index": 0}',
+        b'{"index": 0, "status": "PASS", "message": ""}',
+        b'{"index": 0, "status": "OK", "message": 5}',
+        b'{"index": 0, "status": ["OK"], "message": ""}',
+        b"\xff",
+    ],
+)
+def test_the_harness_forwards_only_complete_child_frames(child):
+    assert harness.rebuilt(frame(child), 0) is None
+
+
+def test_the_harness_rebuilds_child_frames():
+    """A child answers for its own case only, and nothing else that it writes is forwarded."""
+    child = {"index": 7, "status": "OK", "message": "m" * 900, "kind": "begin", "python": "x"}
+    ((header, payload),) = parse_frames(harness.rebuilt(frame(child, b"data"), 3), 1000)
+    assert header == {"index": 3, "status": "OK", "message": "m" * 500} and payload == b"data"
+    failed = {"index": 3, "status": "LOAD_ERROR", "message": ""}
+    ((header, payload),) = parse_frames(harness.rebuilt(frame(failed, b"data"), 3), 1000)
+    assert header == failed and payload == b""
 
 
 def test_a_candidate_cannot_send_a_verdict():
@@ -182,6 +267,10 @@ def test_only_the_first_result_of_a_case_counts():
         "password=hunter2",
         "API_KEY: abcdef",
         "-----BEGIN " + "PRIVATE KEY-----\nabc\n-----END " + "PRIVATE KEY-----",
+        "-----BEGIN RSA " + "PRIVATE KEY-----\nabc",
+        "Authorization: Bearer abc.def.ghi",
+        "aws_secret_access_key=abc/def+ghi",
+        "https://user:secretword@example.org",
     ],
 )
 def test_likely_credentials_are_removed_from_logs(secret):

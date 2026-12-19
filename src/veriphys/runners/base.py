@@ -63,6 +63,15 @@ class BatchLog:
     environment: dict[str, Any]
 
 
+@dataclass(frozen=True)
+class RunRecord:
+    """One executed request, its outcome and the batch it ran in."""
+
+    request: ExecutionRequest
+    outcome: ExecutionOutcome
+    execution_id: str
+
+
 class RunnerBackend(ABC):
     """Executes requests. Infrastructure problems raise ``RunnerError``; a candidate's own
     failures are returned as outcomes."""
@@ -111,15 +120,10 @@ class ExecutionSession:
             if request.digest not in self.records:
                 wanted.setdefault(request.digest, request)
         fresh = list(wanted.values())
-        allowed = fresh[: max(0, self.remaining_cases())]
         skipped: dict[str, ExecutionOutcome] = {}
-        for request in fresh[len(allowed) :]:
-            skipped[request.digest] = ExecutionOutcome(
-                request.digest, "NOT_EXECUTED", None, "the case or time budget is exhausted"
-            )
-        size = self.runner.batch_size or max(1, len(allowed))
-        for start in range(0, len(allowed), size):
-            part = allowed[start : start + size]
+        size = self.runner.batch_size or max(1, len(fresh))
+        while fresh and (room := self.remaining_cases()) > 0:
+            part, fresh = fresh[: min(size, room)], fresh[min(size, room) :]
             outcomes = self.runner.execute(part)
             name = f"batch-{self._batches:04d}"
             self._batches += 1
@@ -130,7 +134,18 @@ class ExecutionSession:
                 else:
                     self.records[request.digest] = (request, outcome)
                     self.batch_of[request.digest] = name
+        for request in fresh:
+            skipped[request.digest] = ExecutionOutcome(
+                request.digest, "NOT_EXECUTED", None, "the case or time budget is exhausted"
+            )
         return [
             self.records[item.digest][1] if item.digest in self.records else skipped[item.digest]
             for item in requests
+        ]
+
+    def runs(self) -> list[RunRecord]:
+        """Everything that was executed, in order."""
+        return [
+            RunRecord(request, outcome, self.batch_of[key])
+            for key, (request, outcome) in self.records.items()
         ]

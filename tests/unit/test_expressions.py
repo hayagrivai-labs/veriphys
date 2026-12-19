@@ -5,6 +5,7 @@ import pytest
 import sympy
 from hypothesis import given
 from hypothesis import strategies as st
+from sympy.parsing.sympy_parser import parse_expr, rationalize, standard_transformations
 
 from veriphys.contracts.expressions import (
     additive_terms,
@@ -12,9 +13,9 @@ from veriphys.contracts.expressions import (
     join_terms,
     parse_expression,
     symbols,
-    to_sympy,
     to_text,
 )
+from veriphys.contracts.precise import constant, jet, number, variable
 from veriphys.errors import ExpressionError
 
 
@@ -95,13 +96,60 @@ EXPRESSIONS = st.recursive(
 )
 
 
+X, Y = sympy.symbols("x y", real=True)
+
+
+def by_sympy(text, x, y, order=0):
+    """SymPy is a separate implementation of the same arithmetic and of derivatives."""
+    names = {"x": X, "y": Y, "abs": sympy.Abs}
+    steps = (*standard_transformations, rationalize)
+    expression = parse_expr(text, names, transformations=steps)
+    for _ in range(order):
+        expression = sympy.diff(expression, X)
+    return float(expression.subs({X: sympy.Rational(x), Y: sympy.Rational(y)}).evalf(40))
+
+
 @given(EXPRESSIONS, st.floats(-2, 2), st.floats(-2, 2))
 def test_evaluation_agrees_with_sympy(text, x, y):
-    """SymPy is a separate implementation of the same arithmetic."""
-    node = parse_expression(text, {"x", "y"})
-    table = {name: sympy.Symbol(name) for name in ("x", "y")}
-    expected = float(to_sympy(node, table).subs({table["x"]: x, table["y"]: y}))
-    assert evaluate(node, {"x": x, "y": y}) == pytest.approx(expected, rel=1e-9, abs=1e-9)
+    expected = by_sympy(text, x, y)
+    actual = evaluate(parse_expression(text, {"x", "y"}), {"x": x, "y": y})
+    assert actual == pytest.approx(expected, rel=1e-9, abs=1e-9)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "x**3 - 2*x*y + y**2", "y/(1 + x**2)", "exp(-x*y)*sin(3*x)", "log(x**2 + 1)", "sqrt(x + 3)",
+        "(x + y)**-2", "(x + 3)**2.5", "tan(x/2)", "tanh(x*y)", "sinh(x) - cosh(y*x)", "abs(x)*x",
+        "x**1", "x**0", "x/y/x", "cos(pi*x)",
+    ],
+)  # fmt: skip
+@pytest.mark.parametrize(("x", "y"), [(0.375, 1.25), (-0.5, 0.75)])
+def test_precise_derivatives_agree_with_sympy(text, x, y):
+    env = {"x": variable(number(x)), "y": constant(number(y))}
+    for order, value in enumerate(jet(parse_expression(text), env)):
+        assert float(value) == pytest.approx(by_sympy(text, x, y, order), rel=1e-14, abs=1e-14)
+
+
+@pytest.mark.parametrize(
+    "text", ["1/x", "log(x)", "log(x - 1)", "sqrt(x - 1)", "exp(exp(exp(x + 9)))", "1e300*1e300*y"]
+)
+def test_precise_evaluation_refuses_undefined_and_huge_values(text):
+    with pytest.raises(ExpressionError):
+        jet(parse_expression(text), {"x": variable(number(0.0)), "y": constant(number(1.0))})
+
+
+def test_precise_evaluation_at_the_ends_of_a_domain():
+    zero = {"x": constant(number(0.0))}
+    assert jet(parse_expression("sqrt(x) + x**2.5 + x**0 + x**1"), zero)[0] == 1
+    assert jet(parse_expression("x**2"), {"x": variable(number(0.0))}) == (0, 0, 2)
+
+
+@pytest.mark.parametrize("text", ["(((x**16)**16)**2)", "((x**9 + 1)**9)*y", "sin(x**16)**5"])
+def test_nested_exponents_are_bounded(text):
+    with pytest.raises(ExpressionError, match="nested exponents"):
+        parse_expression(text)
+    parse_expression("(x**16)**4 * y**16 * x**16")
 
 
 @given(EXPRESSIONS)

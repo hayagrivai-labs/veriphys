@@ -6,9 +6,8 @@ from veriphys.contracts.units import (
     dimensions_of,
     infer_dimensions,
     parse_unit,
-    same_dimensions,
 )
-from veriphys.errors import UnitError
+from veriphys.errors import UnitError, UnitScaleError
 
 UNITS = {"m": "kg", "k": "N/m", "x": "m", "v": "m/s", "t": "s", "c": "kg/s"}
 
@@ -45,13 +44,21 @@ def test_offset_units_cannot_be_used_as_a_factor():
 def test_dimensions_are_inferred(text, unit):
     actual = infer_dimensions(parse_expression(text), UNITS)
     expected = dimensions_of(unit)
-    assert actual is not None and expected is not None and same_dimensions(actual, expected)
+    assert actual is not None and expected is not None
+    assert actual.same_dimensions(expected) and actual.same_scale(expected)
 
 
 @pytest.mark.parametrize("text", ["x + v", "sin(x)", "exp(t)", "m*x - k"])
 def test_inconsistent_dimensions_are_found(text):
     with pytest.raises(UnitError):
         infer_dimensions(parse_expression(text), UNITS)
+
+
+@pytest.mark.parametrize("text", ["x + d", "sin(x/d)", "exp(-t/h)", "x - v*h", "sin(a)"])
+def test_units_of_different_size_are_not_mixed(text):
+    """The dimensions agree, but the numbers would be wrong by a constant factor."""
+    with pytest.raises(UnitScaleError, match="times the other"):
+        infer_dimensions(parse_expression(text), {**UNITS, "d": "mm", "h": "hour", "a": "degree"})
 
 
 def test_unknown_unit_gives_no_answer():

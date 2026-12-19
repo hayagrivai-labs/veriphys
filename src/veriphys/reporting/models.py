@@ -184,6 +184,13 @@ class CandidateIdentity(StrictModel):
     digest: str
 
 
+class ContractIdentity(StrictModel):
+    id: str
+    title: str
+    version: str
+    digest: str
+
+
 class Report(StrictModel):
     schema_: Literal["veriphys.report"] = Field(alias="schema")
     schema_version: Literal["1.0"]
@@ -192,7 +199,7 @@ class Report(StrictModel):
     created_at: str
     overall_status: Status
     interpretation: str
-    contract: dict[str, str]
+    contract: ContractIdentity
     plan_digest: str
     candidate: CandidateIdentity
     verifier_digest: str
@@ -234,7 +241,11 @@ def combine(items: Iterable[tuple[Status, bool]]) -> Status:
 
 
 def overall_status(obligations: Iterable[ObligationRecord]) -> Status:
-    """Only required obligations decide the overall verdict."""
+    """Only required obligations decide the overall verdict.
+
+    An obligation is required exactly when its claim is, so this is also the verdict over the
+    required claims.
+    """
     return combine((item.status, True) for item in obligations if item.required)
 
 
@@ -274,6 +285,11 @@ def check_consistency(report: Report) -> None:
             raise ReportError(f"claim {claim.id!r} does not follow from its obligations")
     if overall_status(report.obligations) != report.overall_status:
         raise ReportError("the overall status does not follow from the obligations")
+    needed = {claim.id: claim.status for claim in report.claims if claim.required}
+    if any(item.required != (item.claim_id in needed) for item in report.obligations):
+        raise ReportError("an obligation and its claim disagree about being required")
+    if combine((status, True) for status in needed.values()) != report.overall_status:
+        raise ReportError("the overall status does not follow from the required claims")
 
 
 def claim_status(required: bool, obligations: Iterable[ObligationRecord]) -> Status:

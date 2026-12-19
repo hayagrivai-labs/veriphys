@@ -3,10 +3,11 @@
 import pytest
 from support import contract_of, plan_of
 
-from veriphys.meta.suite import not_run, run_meta_suite
+from veriphys.meta.suite import run_meta_suite
 from veriphys.mutation.engine import run_model_mutants
 from veriphys.mutation.operators import OPERATORS, generate_mutants
 from veriphys.problems import build_problem
+from veriphys.reporting.build import meta_summary
 from veriphys.validators.registry import all_validators
 
 
@@ -20,7 +21,7 @@ def test_every_seeded_defect_is_detected(summary):
         item.id for item in summary.records if item.expected == "DETECTED" and not item.detected
     ]
     assert missed == []
-    assert summary.detected == summary.total == 90
+    assert summary.detected == summary.total == 97
 
 
 def test_blind_spots_are_listed_and_not_counted(summary):
@@ -46,7 +47,7 @@ def test_inequality_inversion_and_weakened_limits_are_seeded_for_every_kind(summ
 
 
 def test_a_skipped_suite_never_looks_complete():
-    summary = not_run("not requested")
+    summary = meta_summary([], "not requested")
     assert summary.status == "NOT_RUN" and summary.total == 0 and summary.reason == "not requested"
 
 

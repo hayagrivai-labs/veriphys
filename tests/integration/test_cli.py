@@ -8,7 +8,6 @@ from veriphys import __version__
 from veriphys.benchmarks.corpus import get_case
 from veriphys.cli.main import build_parser, main
 from veriphys.contracts.digest import canonical_contract, contract_digest
-from veriphys.runners import docker
 
 DECAY = "exponential-decay"
 
@@ -30,7 +29,7 @@ def failing_capsule(tmp_path_factory):
 
 @pytest.fixture
 def no_docker(monkeypatch):
-    monkeypatch.setattr(docker.shutil, "which", lambda name: None)
+    monkeypatch.setenv("PATH", "")
 
 
 def test_version(capsys):
@@ -81,7 +80,7 @@ def test_init_validate_and_plan(tmp_path, capsys, monkeypatch):
 def test_plan_command_takes_no_candidate(contract_file):
     with pytest.raises(SystemExit) as caught:
         main(["plan", str(contract_file), "--out", "x", "--candidate", "candidate.py:solve"])
-    assert caught.value.code == 2
+    assert caught.value.code == 64
 
 
 def test_invalid_contract_lists_every_problem(tmp_path, capsys):
@@ -145,6 +144,19 @@ def test_evidence_commands(failing_capsule, tmp_path, capsys):
     assert len(read_supplemental(target.read_bytes())) >= 1
 
 
+def test_evidence_of_another_build_is_not_called_verified(failing_capsule, monkeypatch, capsys):
+    """Here this build plays the other one: its own digest differs from the recorded one."""
+    import veriphys.evidence.capsule as module
+
+    monkeypatch.setattr(module, "verifier_digest", lambda: "sha256:" + "0" * 64)
+    assert main(["evidence", "verify", str(failing_capsule)]) == 2
+    out = capsys.readouterr().out
+    assert "PARTLY VERIFIED" in out and "\nVERIFIED" not in f"\n{out}"
+    assert main(["evidence", "inspect", str(failing_capsule), "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["integrity"] == "PARTLY_VERIFIED"
+    assert main(["evidence", "replay", str(failing_capsule)]) == 5
+
+
 def test_damaged_evidence_has_its_own_exit_code(failing_capsule, tmp_path, capsys):
     data = bytearray(failing_capsule.read_bytes())
     data[len(data) // 2] ^= 1
@@ -175,6 +187,60 @@ def test_report_is_the_same_from_capsule_and_json(failing_capsule, tmp_path):
     two.write_text(json.dumps(document), encoding="utf-8")
     assert main(["report", str(two), "--out", str(three)]) == 4
     assert main(["report", str(tmp_path / "x.txt"), "--out", str(three)]) == 4
+
+
+def test_incomplete_reports_are_refused(failing_capsule, tmp_path, capsys):
+    path = tmp_path / "report.json"
+    assert main(["report", str(failing_capsule), "--format", "json", "--out", str(path)]) == 0
+    document = json.loads(path.read_text(encoding="utf-8"))
+    del document["contract"]["title"]
+    path.write_text(json.dumps(document), encoding="utf-8")
+    assert main(["report", str(path), "--out", str(tmp_path / "r.html")]) == 4
+    assert "error:" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    "words", [[], ["run"], ["unknown"], ["predictions", "judge", "x.json"], ["plan", "--bad"]]
+)
+def test_usage_errors_do_not_look_like_a_verdict(words, capsys):
+    with pytest.raises(SystemExit) as caught:
+        main(words)
+    assert caught.value.code == 64
+    assert "error:" in capsys.readouterr().err
+
+
+def test_defects_of_veriphys_do_not_look_like_a_failed_candidate(monkeypatch, capsys):
+    from veriphys.cli import commands
+
+    def broken(_options):
+        raise ZeroDivisionError("a defect")
+
+    for name in vars(commands):
+        if name.startswith("benchmark"):
+            monkeypatch.setattr(commands, name, broken)
+    assert main(["benchmark", "list"]) == 3
+    error = capsys.readouterr().err
+    assert "internal error: ZeroDivisionError" in error and "Traceback" in error
+
+
+def test_control_sequences_do_not_reach_the_terminal(tmp_path, capsys):
+    contract = edit(
+        contract_of(DECAY),
+        lambda d: (
+            d["metadata"].update(title="\x1b[2J\x1b[1;1H\x1b[32mPASS \u202e"),
+            d["claims"][0].update(statement="\x1b[2Jfine\x07"),
+        ),
+    )
+    path = tmp_path / "contract.json"
+    path.write_bytes(canonical_contract(contract))
+    capsule = tmp_path / "x.vpe"
+    judge(contract, get_case(DECAY).correct("rk4.py"), evidence=capsule)
+    for command in (["contract", "validate", str(path)], ["evidence", "inspect", str(capsule)]):
+        assert main(command) == 0
+        streams = capsys.readouterr()
+        text = streams.out + streams.err
+        assert "PASS" in text or "VALID" in text
+        assert all(char.isprintable() or char == "\n" for char in text)
 
 
 def test_benchmark_commands(tmp_path, capsys):
@@ -265,6 +331,19 @@ def test_hostile_prediction_files(tmp_path, surrogate):
     target = tmp_path / "bad.npz"
     target.write_bytes(b"not an archive")
     assert main(["predictions", "judge", str(contract), str(target)]) == 3
+
+
+def test_compressed_or_damaged_predictions_are_not_a_failed_candidate(tmp_path, surrogate, capsys):
+    contract, rows = surrogate
+    target = tmp_path / "compressed.npz"
+    np.savez_compressed(target, **answer(rows))
+    command = ["predictions", "judge", str(contract), str(target), "--no-mutation", "--no-meta"]
+    assert main(command) == 3
+    assert "numpy.savez" in capsys.readouterr().err
+    data = bytearray(target.read_bytes())
+    data[60:80] = b"\xff" * 20
+    target.write_bytes(data)
+    assert main(command) == 3
 
 
 def test_packaged_contract_files_match_the_loaded_ones(tmp_path):

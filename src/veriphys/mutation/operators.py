@@ -13,7 +13,6 @@ from dataclasses import dataclass
 from typing import ClassVar
 
 import numpy as np
-import sympy
 
 from veriphys.contracts.expressions import (
     Bin,
@@ -26,10 +25,10 @@ from veriphys.contracts.expressions import (
     join_terms,
     substitute,
     symbols,
-    to_sympy,
     to_text,
 )
-from veriphys.errors import PlanError
+from veriphys.contracts.precise import constant, jet, number
+from veriphys.errors import ExpressionError, PlanError
 from veriphys.problems import DiffusionProblem, OdeSystem, ProblemView
 from veriphys.problems.solvers import (
     SolverFailure,
@@ -38,6 +37,9 @@ from veriphys.problems.solvers import (
 )
 from veriphys.runners.local import ModelFunction
 from veriphys.runners.protocol import ExecutionRequest, FloatArray
+
+PROBE_SEED = 20260101
+PROBE_POINTS = 24
 
 
 @dataclass(frozen=True)
@@ -75,15 +77,31 @@ def solution(problem: ProblemView, rtol: float = 1e-12) -> ModelFunction:
 
 
 def _same_expression(problem: OdeSystem, first: Node, second: Node) -> bool:
-    """Symbolic equality, with parameters that cannot vary replaced by their only value."""
+    """Whether two expressions agree to 40 digits at random points of either sign.
+
+    Expressions of this grammar are piecewise analytic, so two different ones agree at all of
+    these points only with negligible probability. Parameters that cannot vary get their value.
+    """
     fixed = {
         problem.parameter_symbols[axis.name]: Num(axis.nominal)
         for axis in problem.axes
         if axis.group == "parameters" and axis.width == 0
     }
     left, right = substitute(first, fixed), substitute(second, fixed)
-    table = {name: sympy.Symbol(name, real=True) for name in symbols(left) | symbols(right)}
-    return bool(sympy.simplify(to_sympy(left, table) - to_sympy(right, table)) == 0)
+    names = sorted(symbols(left) | symbols(right))
+    values = np.random.default_rng(PROBE_SEED).uniform(0.3, 1.7, (PROBE_POINTS, len(names) + 1))
+    signs = np.random.default_rng(PROBE_SEED + 1).choice([-1.0, 1.0], values.shape)
+    compared = 0
+    for row in values * signs:
+        at = {name: constant(number(float(x))) for name, x in zip(names, row, strict=False)}
+        try:
+            a, b = jet(left, at)[0], jet(right, at)[0]
+        except ExpressionError:
+            continue  # not defined here, for example the logarithm of a negative number
+        compared += 1
+        if abs(a - b) > 1e-40 * (1 + abs(a)):
+            return False
+    return compared >= 3
 
 
 def _rhs_mutant(
@@ -96,7 +114,7 @@ def _rhs_mutant(
 
     equivalent = None
     if _same_expression(problem, problem.derivatives[state], node):
-        equivalent = f"d{state}/d{problem.time} is symbolically unchanged: {to_text(node)}"
+        equivalent = f"d{state}/d{problem.time} is unchanged to 40 digits: {to_text(node)}"
     return ModelMutant(f"{operator}.{label}", operator, text, function, equivalent)
 
 

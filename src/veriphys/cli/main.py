@@ -5,16 +5,30 @@ from __future__ import annotations
 import argparse
 import os
 import sys
+import traceback
 from collections.abc import Sequence
+from typing import NoReturn
 
 from veriphys._version import __version__
+from veriphys.cli.output import say
 from veriphys.errors import ContractError, VeriPhysError
+
+USAGE_ERROR = 64
 
 DESCRIPTION = "Claim-scoped assurance for computational science."
 EPILOG = (
     "exit codes: 0 PASS, 1 scientific FAIL, 2 INCONCLUSIVE or NOT_RUN, 3 infrastructure error, "
-    "4 invalid contract, plan or report, 5 evidence integrity failure"
+    "4 invalid contract, plan or report, 5 evidence integrity failure, 64 wrong command line"
 )
+
+
+class _Parser(argparse.ArgumentParser):
+    """Keeps 2, the default code of argparse, free for INCONCLUSIVE."""
+
+    def error(self, message: str) -> NoReturn:
+        self.print_usage(sys.stderr)
+        say(f"error: {message}", sys.stderr)
+        sys.exit(USAGE_ERROR)
 
 
 def _positive(text: str) -> int:
@@ -26,7 +40,7 @@ def _positive(text: str) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     """Describe the command line."""
-    parser = argparse.ArgumentParser(prog="veriphys", description=DESCRIPTION, epilog=EPILOG)
+    parser = _Parser(prog="veriphys", description=DESCRIPTION, epilog=EPILOG)
     parser.add_argument(
         "--version",
         action="version",
@@ -177,16 +191,25 @@ def main(argv: Sequence[str] | None = None) -> int:
         code: int = getattr(commands, arguments.run)(arguments)
     except ContractError as exc:
         for item in exc.diagnostics:
-            print(item, file=sys.stderr)
-        print(f"error: {exc}", file=sys.stderr)
+            say(item, sys.stderr)
+        say(f"error: {exc}", sys.stderr)
         return exc.exit_code
     except VeriPhysError as exc:
-        print(f"error: {exc}", file=sys.stderr)
+        say(f"error: {exc}", sys.stderr)
         return exc.exit_code
     except OSError as exc:
-        print(f"error: {exc.strerror}: {exc.filename}", file=sys.stderr)
+        say(f"error: {exc.strerror}: {exc.filename}", sys.stderr)
         return VeriPhysError.exit_code
     except KeyboardInterrupt:
-        print("interrupted", file=sys.stderr)
+        say("interrupted", sys.stderr)
         return 130
+    except Exception as exc:
+        # An uncaught exception would end with 1, which means FAIL.
+        say(traceback.format_exc(), sys.stderr)
+        say(
+            f"internal error: {type(exc).__name__}. This is a defect in VeriPhys and says nothing "
+            "about the candidate.",
+            sys.stderr,
+        )
+        return VeriPhysError.exit_code
     return code

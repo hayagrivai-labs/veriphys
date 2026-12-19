@@ -11,19 +11,25 @@ from itertools import pairwise
 
 from veriphys.contracts import models as m
 from veriphys.contracts.diagnostics import Diagnostic, Severity
-from veriphys.contracts.expressions import RESERVED_NAMES, Node, parse_expression
+from veriphys.contracts.expressions import (
+    RESERVED_NAMES,
+    Node,
+    Sym,
+    parse_expression,
+    symbols,
+)
 from veriphys.contracts.units import (
     UNKNOWN,
     conversion_factor,
-    describe,
     dimensions_of,
     infer_dimensions,
     parse_unit,
-    same_dimensions,
+    require_same,
 )
-from veriphys.errors import ContractError, ExpressionError, UnitError
+from veriphys.errors import ContractError, ExpressionError, UnitError, UnitScaleError
 from veriphys.oracles.graph import OracleGraph
 from veriphys.oracles.registry import BUILTINS
+from veriphys.problems.pde import MAX_TIME_STEPS, time_steps
 from veriphys.problems.points import satisfies
 
 # Predicates whose verdict depends on a numeric tolerance.
@@ -85,17 +91,15 @@ class _Checker:
         try:
             expected = dimensions_of(unit)
             actual = infer_dimensions(node, self.units)
+            if expected is None or actual is None:
+                text = "an unknown unit prevents a dimension check"
+                self.add("warning", "unit.unknown", path, text)
+            else:
+                require_same(actual, expected, f"the expression does not have the unit {unit}")
+        except UnitScaleError as exc:
+            self.error("unit.scale", path, str(exc))
         except UnitError as exc:
             self.error("unit.inconsistent", path, str(exc))
-            return
-        if expected is None or actual is None:
-            self.add("warning", "unit.unknown", path, "an unknown unit prevents a dimension check")
-        elif not same_dimensions(expected, actual):
-            self.error(
-                "unit.inconsistent",
-                path,
-                f"expression has dimension {describe(actual)}, expected {describe(expected)}",
-            )
 
     # -- sections ---------------------------------------------------------------------------
 
@@ -164,14 +168,24 @@ class _Checker:
         for item in problem.initial_conditions:
             path = f"$.problem.initial_conditions.{item.state}"
             self.interval(item.range, item.nominal, m.Bounds(), path)
-        if problem.grid.stop <= problem.grid.start:
-            self.error("domain.empty", "$.problem.grid", "grid.stop must be after grid.start")
+        self.time_grid(problem.grid)
         allowed = [time, *self.states, *(p.symbol for p in problem.parameters)]
         for state, text in problem.derivatives.items():
             path = f"$.problem.derivatives.{state}"
             node = self.expression(text, allowed, path)
             if node is not None and state in self.units:
                 self.rate_dimension(node, state, time, path)
+
+    def time_grid(self, grid: m.OdeGrid) -> None:
+        path = "$.problem.grid"
+        if grid.stop <= grid.start:
+            self.error("domain.empty", path, "grid.stop must be after grid.start")
+            return
+        step = (grid.stop - grid.start) / (grid.samples - 1)
+        times = [grid.start + step * index for index in range(grid.samples)]
+        if any(abs(b - a - step) > 1e-6 * step for a, b in pairwise(times)):
+            text = "the sample times cannot be told apart in 64-bit arithmetic; start nearer to 0"
+            self.error("domain.resolution", path, text)
 
     def rate_dimension(self, node: Node, state: str, time: str, path: str) -> None:
         if UNKNOWN in (self.units[state], self.units[time]):
@@ -197,6 +211,9 @@ class _Checker:
                 self.error("variable.role", f"$.problem.{role}", f"{symbol!r} is not a parameter")
             elif parameters[symbol].range.min <= 0:
                 self.error("domain.constraint", f"$.problem.{role}", f"{role} must be positive")
+        if any(item.severity == "error" for item in self.found):
+            return
+        self.mesh(problem, parameters[problem.length], parameters[problem.diffusivity])
         field_unit, time_unit = self.units[problem.field], self.units[problem.time]
         if UNKNOWN not in (field_unit, time_unit):
             rate = f"({field_unit})/({time_unit})"
@@ -218,12 +235,30 @@ class _Checker:
                 getattr(problem, side), {time, *parameters}, f"$.problem.{side}", field_unit
             )
 
+    def mesh(self, problem: m.PdeProblem, length: m.Parameter, diffusivity: m.Parameter) -> None:
+        """The number of time steps must stay affordable wherever the search may go."""
+        needed = {
+            "$.problem.grid": time_steps(
+                problem.grid, problem.grid.nodes, length.range.min, diffusivity.range.max
+            )
+        }
+        for claim in self.contract.claims:
+            if isinstance(claim.predicate, m.ConvergenceOrder):
+                finest = max(2, int(max(claim.predicate.levels)))
+                needed[f"$.claims.{claim.id}.predicate"] = time_steps(
+                    problem.grid, finest, length.nominal, diffusivity.nominal
+                )
+        for path, steps in needed.items():
+            if steps > MAX_TIME_STEPS:
+                text = f"the mesh needs up to {steps} time steps; the limit is {MAX_TIME_STEPS}"
+                self.error("domain.resolution", path, text)
+
     def oracles(self) -> None:
         self.unique([o.id for o in self.contract.oracles], "$.oracles", "oracle")
         for oracle in self.contract.oracles:
             path = f"$.oracles.{oracle.id}"
             if isinstance(oracle.implementation, m.BuiltinOracle):
-                self.builtin(oracle.implementation.name, path)
+                self.builtin(oracle, oracle.implementation.name, path)
             else:
                 self.expression_oracle(oracle.implementation.expressions, path)
             if oracle.provenance.review.status == "NOT_REVIEWED":
@@ -248,16 +283,24 @@ class _Checker:
                     f"gives {actual.relationship}: {'; '.join(actual.reasons)}",
                 )
 
-    def builtin(self, name: str, path: str) -> None:
+    def builtin(self, oracle: m.Oracle, name: str, path: str) -> None:
         builtin = BUILTINS.get(name)
         if builtin is None:
             self.error("oracle.unknown", path, f"no built-in oracle named {name!r}")
             return
         if builtin.domain != self.problem.domain:
             self.error("oracle.domain", path, f"{name} supports {builtin.domain} problems only")
-        missing = builtin.parameters - {p.name for p in self.problem.parameters}
+        if oracle.kind != builtin.kind:
+            self.error("oracle.kind", path, f"{name} is {builtin.kind}, not {oracle.kind}")
+        declared = {p.name: p for p in self.problem.parameters}
+        missing = set(builtin.parameters) - set(declared)
         if missing:
             self.error("oracle.parameters", path, f"{name} needs parameters {sorted(missing)}")
+        for key, bounds in builtin.parameters.items():
+            limits = declared[key].range if key in declared else None
+            if limits and not (satisfies(limits.min, bounds) and satisfies(limits.max, bounds)):
+                text = f"{name} is not defined on the whole declared range of {key}"
+                self.error("oracle.domain", path, text)
         if builtin.states and list(builtin.states) != self.states:
             self.error("oracle.states", path, f"{name} needs states {list(builtin.states)}")
 
@@ -336,7 +379,9 @@ class _Checker:
             )
 
     def invariant(self, predicate: m.Invariant, path: str) -> None:
-        self.expression(predicate.quantity, self.units, path, predicate.unit)
+        node = self.expression(predicate.quantity, self.units, path, predicate.unit)
+        if node is not None and not symbols(node) & set(self.states):
+            self.error("claim.vacuous", path, "the quantity does not depend on any state variable")
 
     def metamorphic(self, predicate: m.MetamorphicRelation, path: str) -> None:
         problem = self.problem
@@ -351,20 +396,23 @@ class _Checker:
         parameters = {p.name: p for p in problem.parameters}
         initial = {i.state: i for i in problem.initial_conditions}
         inputs = self.solution_symbols() - set(self.independent)
+        changes = False
         for name, text in predicate.parameters.items():
             if name not in parameters:
                 self.error("link.parameter", path, f"unknown parameter {name!r}")
             else:
-                self.expression(text, inputs, f"{path}.parameters.{name}", parameters[name].unit)
+                target = parameters[name]
+                where = f"{path}.parameters.{name}"
+                changes |= self.expression(text, inputs, where, target.unit) != Sym(target.symbol)
         for state, text in predicate.initial_conditions.items():
             if state not in initial:
                 self.error("link.state", path, f"unknown state {state!r}")
             else:
-                self.expression(
-                    text, inputs, f"{path}.initial_conditions.{state}", self.units[state]
-                )
+                where = f"{path}.initial_conditions.{state}"
+                node = self.expression(text, inputs, where, self.units[state])
+                changes |= node != Sym(initial[state].symbol)
         self.state_expressions(predicate.expected, {*self.states, *inputs}, f"{path}.expected")
-        if not predicate.parameters and not predicate.initial_conditions:
+        if not changes:
             self.error("claim.vacuous", path, "the relation transforms nothing")
         if all(value == 1.0 for value in predicate.constants.values()):
             self.error("claim.vacuous", path, "every constant is 1, so the relation is trivial")
@@ -418,13 +466,18 @@ class _Checker:
             path = f"$.obligations.{item.id}"
             if item.claim_id not in claims:
                 self.error("link.claim", path, f"unknown claim {item.claim_id!r}")
+            elif item.required != claims[item.claim_id].required:
+                self.error(
+                    "claim.weakened",
+                    path,
+                    "an obligation is required exactly when its claim is; state optional "
+                    "evidence as an optional claim of its own",
+                )
             if item.tolerance is not None and item.tolerance not in policy.tolerances:
                 self.error("link.tolerance", path, f"unknown tolerance {item.tolerance!r}")
         for claim in self.contract.claims:
             explicit = [o for o in self.contract.obligations if o.claim_id == claim.id]
             path = f"$.claims.{claim.id}"
-            if claim.required and explicit and not any(o.required for o in explicit):
-                self.error("claim.weakened", path, "a required claim has no required obligation")
             if claim.predicate.kind in NEEDS_TOLERANCE:
                 names: list[str | None] = [o.tolerance for o in explicit] or [None]
                 for given in names:
@@ -437,6 +490,13 @@ class _Checker:
                         )
         if not any(c.required for c in self.contract.claims):
             self.error("claim.none_required", "$.claims", "at least one claim must be required")
+        elif all(
+            c.predicate.kind == "dimensional_consistency"
+            for c in self.contract.claims
+            if c.required
+        ):
+            text = "no required claim depends on the candidate's output"
+            self.error("claim.vacuous", "$.claims", text)
         self.explicit_cases()
 
     def explicit_cases(self) -> None:

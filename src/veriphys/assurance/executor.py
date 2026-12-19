@@ -11,6 +11,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from typing import Annotated, Any, Literal, cast
 
+import numpy as np
 from pydantic import Field, JsonValue, ValidationError
 
 from veriphys.assurance.evaluation import PointResult, evaluate_points
@@ -19,29 +20,30 @@ from veriphys.contracts.digest import contract_digest
 from veriphys.contracts.models import Contract, Identifier, StrictModel, Symbol, Text
 from veriphys.contracts.parser import parse_document
 from veriphys.errors import ContractError, PlanIntegrityError, RunnerError
-from veriphys.obligations.compiler import INTERFACE_CLAIM, implicit_claim
+from veriphys.obligations.compiler import (
+    INTERFACE_CLAIM,
+    REPEATABILITY_OBLIGATION,
+    implicit_claim,
+)
 from veriphys.oracles.registry import OracleEvaluator, build_oracles
 from veriphys.planning.models import FrozenPlan, PlannedCheck
 from veriphys.problems import CasePoint, build_problem, require_inside
 from veriphys.reporting.models import (
     CheckRecord,
-    ClaimRecord,
     Counterexample,
-    ObligationRecord,
     SamplingRecord,
     Status,
-    claim_status,
-    combine,
 )
 from veriphys.runners.base import ExecutionSession, RunnerBackend
 from veriphys.runners.protocol import ExecutionRequest
 from veriphys.search.engine import AdaptiveSearch, SearchStrategy
 from veriphys.validators.base import CheckContext, Validator
-from veriphys.validators.decision import Measurement
+from veriphys.validators.decision import Measurement, norm
 from veriphys.validators.registry import validator_for
 
 SecondRun = Literal["REPRODUCED", "NOT_REPRODUCED", "NOT_EXECUTED"]
 VIOLATING = frozenset({"INVALID_OUTPUT", "CANDIDATE_EXCEPTION"})
+BUDGETS = frozenset({"TIMEOUT", "RESOURCE_LIMIT"})
 
 
 class SupplementalPoint(StrictModel):
@@ -115,6 +117,7 @@ class PlanExecutor:
             runner, max_cases=plan.budgets.max_cases, max_seconds=plan.budgets.max_seconds
         )
         self.runner_error: str | None = None
+        self.unrepeatable: list[tuple[CasePoint, float, str]] = []
 
     # -- entry points -----------------------------------------------------------------------
 
@@ -156,6 +159,7 @@ class PlanExecutor:
                 )
         for extra in supplemental:
             records.append(self._supplemental(extra, minimise))
+        records = [self._repeatability(item) for item in records]
         conformance = [item for item in planned if item.kind == "output_conformance"]
         records = [self._conformance(item) for item in conformance] + records
         order = {item.id: index for index, item in enumerate(self.plan.checks)}
@@ -170,44 +174,6 @@ class PlanExecutor:
             )
             for record in sorted(records, key=lambda r: order.get(r.check_id, len(order)))
         ]
-
-    def obligations(self, records: Sequence[CheckRecord]) -> list[ObligationRecord]:
-        """Derive obligation verdicts. A planned check without a record makes one NOT_RUN."""
-        result = []
-        for item in self.plan.obligations:
-            mine = [record for record in records if record.obligation_id == item.id]
-            rows: list[tuple[Status, bool]] = [(r.status, r.required) for r in mine]
-            result.append(
-                ObligationRecord(
-                    id=item.id,
-                    claim_id=item.claim_id,
-                    kind=item.kind,
-                    required=item.required,
-                    implicit=item.implicit,
-                    status=combine(rows),
-                    check_ids=tuple(record.check_id for record in mine),
-                )
-            )
-        return result
-
-    def claim_records(self, obligations: Sequence[ObligationRecord]) -> list[ClaimRecord]:
-        records = []
-        for claim_id in dict.fromkeys(item.claim_id for item in obligations):
-            claim = self.claims[claim_id]
-            mine = [item for item in obligations if item.claim_id == claim_id]
-            records.append(
-                ClaimRecord(
-                    id=claim_id,
-                    statement=claim.statement,
-                    target=claim.target,
-                    required=claim.required,
-                    status=claim_status(claim.required, mine),
-                    scope=claim.applicability.scope,
-                    assumptions=claim.applicability.assumptions,
-                    obligation_ids=tuple(item.id for item in mine),
-                )
-            )
-        return records
 
     # -- helpers ----------------------------------------------------------------------------
 
@@ -226,16 +192,20 @@ class PlanExecutor:
                 return cast(tuple[CheckRecord, list[PointResult]], action())
             except RunnerError as exc:
                 self.runner_error = f"{type(exc).__name__}: {exc}"
+            except ContractError as exc:  # for example an oracle that fails at a searched point
+                return self._record(check, "ERROR", f"the contract cannot be evaluated: {exc}"), []
         return self._record(check, "ERROR", self.runner_error), []
 
     def _prefetch(self, checks: Sequence[PlannedCheck]) -> None:
         requests: list[ExecutionRequest] = []
-        for item in checks:
-            validator, context = self.context(item)
-            for point in item.points:
-                requests += validator.requests(context, point.to_point())
         try:
+            for item in checks:
+                validator, context = self.context(item)
+                for point in item.points:
+                    requests += validator.requests(context, point.to_point())
             self.session.run(requests)
+        except ContractError:
+            return  # the check itself will meet the same problem and record it
         except RunnerError as exc:
             self.runner_error = f"{type(exc).__name__}: {exc}"
 
@@ -327,11 +297,12 @@ class PlanExecutor:
                 }
             )
         if found.cases == 0 or found.inconclusive:
-            reason = (
-                "no case could be executed within the budget"
-                if found.cases == 0
-                else f"{found.inconclusive} of {found.cases} cases gave no valid evidence"
-            )
+            if found.cases:
+                reason = f"{found.inconclusive} of {found.cases} cases gave no valid evidence"
+            elif self.session.remaining_cases() <= 0:
+                reason = "no case could be executed within the budget"
+            else:
+                reason = "no further applicable point was found in the domain"
             record = self._record(check, "INCONCLUSIVE", reason)
         else:
             record = self._record(
@@ -350,6 +321,30 @@ class PlanExecutor:
                 "unit": _common_unit(best),
                 "request_digests": digests,
                 "worst_point": found.best.point.to_dict() if found.best else None,
+            }
+        )
+
+    def _repeatability(self, record: CheckRecord) -> CheckRecord:
+        """Count runs that were repeated to confirm a violation and gave something else."""
+        if record.obligation_id != REPEATABILITY_OBLIGATION or not self.unrepeatable:
+            return record
+        point, largest, text = self.unrepeatable[0]
+        failed = len(self.unrepeatable)
+        return record.model_copy(
+            update={
+                "status": "FAIL",
+                "reason": None,
+                "summary": f"{text}, found when a violation was confirmed by a second run",
+                "observed": largest,
+                "allowed": 0.0,
+                "worst_point": point.to_dict(),
+                "sampling": record.sampling.model_copy(
+                    update={
+                        "planned": record.sampling.planned + failed,
+                        "evaluated": record.sampling.evaluated + failed,
+                        "failed": record.sampling.failed + failed,
+                    }
+                ),
             }
         )
 
@@ -532,6 +527,16 @@ class PlanExecutor:
         outcomes = self.session.run(again)
         if any(item.status == "NOT_EXECUTED" for item in outcomes):
             return "NOT_EXECUTED"
+        for first, repeated in zip(self.session.run(plan), outcomes, strict=True):
+            if first.values is None or (repeated.values is None and repeated.status in BUDGETS):
+                continue
+            if repeated.values is None:
+                text = f"a repeated request gave {repeated.status}"
+                self.unrepeatable.append((result.point, 1.0, text))
+            elif not np.array_equal(first.values, repeated.values):
+                largest = norm((first.values - repeated.values) * self.problem.output_scale, "max")
+                text = f"a repeated request differs by up to {largest:.3g}"
+                self.unrepeatable.append((result.point, largest, text))
         if not all(item.ok for item in outcomes):
             return "NOT_REPRODUCED"
         arrays = [

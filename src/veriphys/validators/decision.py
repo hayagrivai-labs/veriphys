@@ -49,9 +49,11 @@ def norm(values: FloatArray, kind: str) -> float:
     """Maximum or root-mean-square magnitude."""
     if values.size == 0:
         return math.nan
-    if kind == "max":
-        return float(np.max(np.abs(values)))
-    return float(np.sqrt(np.mean(np.square(values))))
+    largest = float(np.max(np.abs(values)))
+    if kind == "max" or largest == 0 or not math.isfinite(largest):
+        return largest
+    # Scaled first, so that squaring a huge but finite error cannot overflow.
+    return largest * float(np.sqrt(np.mean(np.square(values / largest))))
 
 
 def compare(

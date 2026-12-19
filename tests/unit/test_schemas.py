@@ -14,9 +14,23 @@ from veriphys.contracts.digest import contract_document
 ROOT = Path(__file__).resolve().parents[2]
 
 
+def notation(value):
+    """Remove what some versions of Pydantic write and others leave out, without a meaning."""
+    if isinstance(value, list):
+        return [notation(item) for item in value]
+    if not isinstance(value, dict):
+        return value
+    result = {key: notation(item) for key, item in value.items()}
+    if "const" in result and result.get("enum") == [result["const"]]:
+        del result["enum"]
+    if result.get("type") == "object" and result.get("additionalProperties") is True:
+        del result["additionalProperties"]
+    return result
+
+
 def test_packaged_schemas_are_current():
     for name, schema in schemas.build_schemas().items():
-        assert schemas.load_schema(name) == json.loads(json.dumps(schema)), (
+        assert notation(schemas.load_schema(name)) == notation(json.loads(json.dumps(schema))), (
             "run scripts/generate.py"
         )
 

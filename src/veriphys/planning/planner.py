@@ -31,7 +31,12 @@ from veriphys.planning.models import (
     RegistryEntry,
 )
 from veriphys.problems import CasePoint, ProblemView, build_problem, require_inside
-from veriphys.search.sampling import boundary_points, derive_seed, quasi_random_points
+from veriphys.search.sampling import (
+    boundary_points,
+    derive_seed,
+    quasi_random_points,
+    varying,
+)
 from veriphys.validators.base import CheckContext
 from veriphys.validators.registry import (
     CONFORMANCE_ID,
@@ -163,7 +168,8 @@ def _checks_for(
             **common,
         )
     ]
-    if policy.search.enabled and validator.searchable:
+    # Without an input that can vary, the fixed points already cover the whole domain.
+    if policy.search.enabled and validator.searchable and varying(problem.axes):
         checks.append(
             PlannedCheck(
                 id=f"{obligation.id}.search",

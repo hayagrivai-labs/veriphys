@@ -5,7 +5,7 @@ import json
 import zipfile
 
 import pytest
-from support import contract_of, judge, variant
+from support import contract_of, edit, judge, program, test_runner, variant
 
 from veriphys.canonical import canonical_json, sha256_bytes
 from veriphys.errors import CapsuleError
@@ -19,12 +19,15 @@ from veriphys.evidence.capsule import (
     REPORT,
     RUN_INDEX,
     checksum_text,
+    derived_report,
+    describe,
     pack,
     read_capsule,
     read_members,
 )
 from veriphys.evidence.graph import evidence_graph
 from veriphys.evidence.replay import replay_capsule
+from veriphys.planning.models import FrozenPlan
 from veriphys.reporting.models import Report, report_from_json
 
 DECAY = "exponential-decay"
@@ -166,15 +169,20 @@ def test_truncation_and_single_byte_changes(capsule, tmp_path):
 # -- changed content with correct checksums -----------------------------------------------------
 
 
-def rewritten(capsule, tmp_path, change, *, graph=True):
-    """Change the report and recompute every checksum, as a careful forger would."""
+def rewritten(capsule, tmp_path, change, *, derive=False):
+    """Change the report and recompute every checksum, as a careful forger would.
+
+    With ``derive`` the forger also recomputes every field that follows from others.
+    """
     files = read_members(capsule)
     document = json.loads(files[REPORT])
     change(document)
-    files[REPORT] = canonical_json(document)
-    report = Report.model_validate_json(files[REPORT])  # a forger does not check consistency
-    if graph:
-        files[EVIDENCE_GRAPH] = canonical_json(evidence_graph(report))
+    report = Report.model_validate_json(canonical_json(document))
+    if derive:
+        original = read_capsule(capsule)
+        report = derived_report(original.contract, original.plan, report, original.runs)
+    files[REPORT] = canonical_json(report.document())
+    files[EVIDENCE_GRAPH] = canonical_json(evidence_graph(report))
     content = {k: v for k, v in files.items() if k not in (MANIFEST, CHECKSUMS)}
     path = tmp_path / "forged.vpe"
     path.write_bytes(pack(content, report))
@@ -249,11 +257,170 @@ def test_consistent_forgery_is_only_found_by_replay(capsule, tmp_path):
             item["counterexample"] = None
         document["overall_status"] = "PASS"
 
-    path = rewritten(capsule, tmp_path, change)
+    path = rewritten(capsule, tmp_path, change, derive=True)
     assert read_capsule(path).report.overall_status == "PASS"
     result = replay_capsule(path)
     assert not result.matches and result.status == "FAIL"
     assert result.differences[0] == "overall: recorded PASS, replayed FAIL"
+
+
+# -- statements around the verdicts -------------------------------------------------------------
+
+
+def _claims(document):
+    for item in document["claims"]:
+        item["statement"] = "The program is exact for every input."
+        item["scope"] = "all real inputs"
+
+
+def _profile(document):
+    document["profile"].update(high_assurance=True, high_assurance_blockers=[])
+
+
+def _isolation(document):
+    document["profile"]["execution_isolation"] = "docker_container"
+
+
+@pytest.mark.parametrize(
+    ("change", "field"),
+    [
+        (_claims, "claims"),
+        (lambda d: d["contract"].update(title="Certified reactor model"), "contract"),
+        (lambda d: d["contract"].update(id="org.other.contract", version="9.9.9"), "contract"),
+        (lambda d: d.update(limitations=[]), "limitations"),
+        (lambda d: d.update(interpretation="PASS proves correctness."), "interpretation"),
+        (_profile, "profile"),
+        (_isolation, "profile"),
+        (lambda d: d["mutation"].update(killed=50, denominator=50, score=1.0), "mutation"),
+        (lambda d: d["meta_assurance"].update(detected=50, total=50), "meta_assurance"),
+        (lambda d: d["execution"].update(candidate_runs=10**6), "execution"),
+    ],
+    ids=["claims", "title", "identity", "limitations", "interpretation", "profile", "isolation",
+         "mutation", "meta", "execution"],
+)  # fmt: skip
+def test_statements_must_follow_from_the_records(capsule, tmp_path, change, field):
+    refused(rewritten(capsule, tmp_path, change), f"report field '{field}' does not follow")
+
+
+def test_a_claim_cannot_change_between_optional_and_required(capsule, tmp_path):
+    def change(document):
+        document["claims"][-1]["required"] = not document["claims"][-1]["required"]
+
+    refused(rewritten(capsule, tmp_path, change), "disagree about being required")
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        {"predicate": "error is exactly zero"},
+        {"summary": "the output is exact"},
+        {"unit": "furlong"},
+        {"assumptions": ["none"]},
+    ],
+    ids=lambda values: next(iter(values)),
+)
+def test_replay_compares_every_field_of_a_check(capsule, tmp_path, values):
+    """These texts come from evaluating a check, so only a second evaluation can confirm them."""
+
+    def change(document):
+        next(i for i in document["checks"] if i["status"] == "FAIL").update(values)
+
+    result = replay_capsule(rewritten(capsule, tmp_path, change, derive=True))
+    assert not result.matches
+    assert [f"the recorded {name!r} differs" in result.differences[0] for name in values] == [True]
+
+
+def test_replay_compares_the_number_of_samples(capsule, tmp_path):
+    def change(document):
+        for item in document["checks"]:
+            item["sampling"].update(planned=10**6, evaluated=10**6, seed=1)
+
+    path = rewritten(capsule, tmp_path, change, derive=True)
+    result = replay_capsule(path)
+    assert len(result.differences) == len(read_capsule(capsule).report.checks)
+    assert all("the recorded 'sampling' differs" in item for item in result.differences)
+    # Running the program again is never weaker than judging the stored outputs.
+    source = variant(DECAY, "rk4.py", ("k1 = -rate * y", "k1 = -0.9 * rate * y"))
+    again = replay_capsule(path, test_runner(source, contract_of(DECAY)))
+    assert again.reran_candidate and not again.matches
+    assert set(again.differences) == {f"stored outputs: {item}" for item in result.differences}
+
+
+def test_replay_notices_a_removed_qualification(capsule, tmp_path):
+    path = rewritten(capsule, tmp_path, lambda d: d.update(qualification=[]), derive=True)
+    result = replay_capsule(path)
+    assert not result.matches
+    assert "contract qualification: other checks were recorded" in result.differences
+
+
+def test_a_failure_found_by_search_cannot_be_hidden(tmp_path):
+    """The report alone says whether a search was requested, so replay searches as well."""
+
+    def change(document):
+        document["verification"]["search"].update(
+            enabled=True, required=False, rounds=2, cases_per_round=16
+        )
+        document["verification"]["sampling"].update(
+            explicit_cases=[], boundary_cases=False, quasi_random_cases=0
+        )
+
+    contract = edit(contract_of(DECAY), change)
+    source = program(
+        "import numpy as np\n"
+        "def solve(*, parameters, initial_state, t_eval, config):\n"
+        "    k = parameters['rate']\n"
+        "    f = 0.9 if abs(k - 0.7) > 0.1 else 1.0\n"
+        "    return np.array([initial_state[0] * np.exp(-k * f * np.asarray(t_eval))])\n"
+    )
+    honest = tmp_path / "honest.vpe"
+    assert judge(contract, source, evidence=honest, search=True).status == "FAIL"
+    quiet = tmp_path / "quiet.vpe"
+    assert judge(contract, source, evidence=quiet).status == "PASS"
+    report = json.loads(read_members(quiet)[REPORT])
+
+    def hide(document):
+        for name in ("checks", "obligations", "claims", "overall_status"):
+            document[name] = report[name]
+        document["execution"]["search_requested"] = False
+
+    # The stored runs of the search give the forgery away before any check is repeated.
+    refused(rewritten(honest, tmp_path, hide, derive=True), "run that no check accounts for")
+
+    def hide_and_account(document):
+        conformance = document["checks"][0]
+        hide(document)
+        document["checks"][0] = conformance
+
+    result = replay_capsule(rewritten(honest, tmp_path, hide_and_account, derive=True))
+    assert not result.matches and result.status == "FAIL"
+    assert any("a search finds a violation" in item for item in result.differences)
+    # A forger who removes those runs as well has made the capsule of a run without a search.
+    # That capsule is correct, and running the program again with a search finds the failure.
+    result = replay_capsule(quiet, test_runner(source, contract))
+    assert not result.matches and result.status == "FAIL"
+    assert any("a search finds a violation" in item for item in result.differences)
+
+
+def test_capsules_of_another_build_are_only_partly_verified(capsule, tmp_path):
+    """Another build may plan differently, so its plan and records cannot be derived here."""
+    files = read_members(capsule)
+    plan = json.loads(files[PLAN])
+    plan["planner"]["source_digest"] = "sha256:" + "0" * 64
+    plan["plan_digest"] = FrozenPlan.model_validate_json(canonical_json(plan)).content_digest()
+    files[PLAN] = FrozenPlan.model_validate_json(canonical_json(plan)).to_json()
+    document = json.loads(files[REPORT])
+    document.update(plan_digest=plan["plan_digest"], verifier_digest="sha256:" + "0" * 64)
+    files[REPORT] = canonical_json(document)
+    report = Report.model_validate_json(files[REPORT])
+    files[EVIDENCE_GRAPH] = canonical_json(evidence_graph(report))
+    content = {k: v for k, v in files.items() if k not in (MANIFEST, CHECKSUMS)}
+    path = tmp_path / "foreign.vpe"
+    path.write_bytes(pack(content, report))
+    other = read_capsule(path)
+    assert not other.plan_rebuilt and describe(other)["integrity"] == "PARTLY_VERIFIED"
+    assert describe(read_capsule(capsule))["integrity"] == "VERIFIED"
+    with pytest.raises(CapsuleError, match="made by another build"):
+        replay_capsule(path)
 
 
 def test_replaced_output_array(capsule, tmp_path):

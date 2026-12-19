@@ -33,6 +33,10 @@ class UnitError(ContractError):
     """A unit string or a dimensional combination is invalid."""
 
 
+class UnitScaleError(UnitError):
+    """Two units have the same dimension but a different size."""
+
+
 class DomainViolationError(ContractError):
     """An input point lies outside the domain the contract declares."""
 

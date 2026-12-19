@@ -38,6 +38,7 @@ def provider(name="test.exponential"):
          "datasets": (), "discretisation": (), "parameters": ("contract:parameter-values",),
          "conditions": ("contract:initial-and-boundary-data",),
          "tolerances": ("contract:tolerances",)},
+        "analytical",
     )  # fmt: skip
 
 

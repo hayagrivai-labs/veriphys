@@ -10,7 +10,6 @@ from __future__ import annotations
 import json
 import os
 import re
-import shutil
 import subprocess
 import tempfile
 import uuid
@@ -59,6 +58,10 @@ CONTAINER_ENVIRONMENT = {
     "MKL_NUM_THREADS": "1",
     "PYTHONHASHSEED": "0",
 }
+# The docker client copies proxy settings of its own configuration into every container, and such
+# an address can hold a password. Setting the variables here prevents that.
+_PROXIES = ("HTTP_PROXY", "HTTPS_PROXY", "FTP_PROXY", "NO_PROXY", "ALL_PROXY")
+CONTAINER_ENVIRONMENT |= {name: "" for proxy in _PROXIES for name in (proxy, proxy.lower())}
 
 
 def harness_digest() -> str:
@@ -70,14 +73,31 @@ def default_image_tag() -> str:
     return f"veriphys-runner:{__version__}-{harness_digest()[7:19]}"
 
 
+def docker_command() -> str:
+    """Find the docker client in the absolute folders of PATH.
+
+    ``shutil.which`` looks in the current folder first on Windows. That folder may be a checkout of
+    the candidate, and a ``docker.bat`` in it would run on the host.
+    """
+    here = Path.cwd().resolve()
+    names = ("docker.exe",) if os.name == "nt" else ("docker",)
+    for entry in os.environ.get("PATH", "").split(os.pathsep):
+        folder = Path(entry.strip('"'))
+        if not entry or not folder.is_absolute() or folder.resolve() == here:
+            continue
+        for name in names:
+            path = folder / name
+            if path.is_file() and os.access(path, os.X_OK):
+                return str(path)
+    raise RunnerUnavailableError("the docker command was not found in the folders of PATH")
+
+
 def _client_environment() -> dict[str, str]:
     return {name: os.environ[name] for name in _CLIENT_VARIABLES if name in os.environ}
 
 
 def _docker(*arguments: str, seconds: float = 60) -> subprocess.CompletedProcess[str]:
-    executable = shutil.which("docker")
-    if executable is None:
-        raise RunnerUnavailableError("the docker command was not found")
+    executable = docker_command()
     try:
         return subprocess.run(  # noqa: S603 - argument list, no shell
             [executable, *arguments],
@@ -108,14 +128,18 @@ def daemon_information() -> dict[str, Any]:
         "cgroup_version": info.get("CgroupVersion"),
         "security_options": options,
         "memory_limit": bool(info.get("MemoryLimit")),
+        "swap_limit": bool(info.get("SwapLimit")),
         "pids_limit": bool(info.get("PidsLimit")),
+        "cpu_limit": bool(info.get("CpuCfsQuota")),
     }
     if facts["os_type"] != "linux":
         raise RunnerUnavailableError("the sandbox needs Linux containers")
-    if not any("seccomp" in item for item in options):
+    seccomp = [item for item in options if "seccomp" in item]
+    if not seccomp or any("unconfined" in item for item in seccomp):
         raise SandboxPolicyError("the Docker Engine runs without a seccomp profile")
-    if not facts["memory_limit"] or not facts["pids_limit"]:
-        raise SandboxPolicyError("the Docker Engine cannot enforce memory and process limits")
+    missing = [name for name in facts if name.endswith("_limit") and not facts[name]]
+    if missing:
+        raise SandboxPolicyError(f"the Docker Engine cannot enforce: {', '.join(missing)}")
     return facts
 
 
@@ -279,12 +303,9 @@ class DockerRunner(RunnerBackend):
                 target.write_bytes(data)
                 target.chmod(0o644)
                 target.parent.chmod(0o755)
-            executable = shutil.which("docker")
-            if executable is None:
-                raise RunnerUnavailableError("the docker command was not found")
             try:
                 result = run_process(
-                    [executable, *container_arguments(name, self.image, root, self.limits)],
+                    [docker_command(), *container_arguments(name, self.image, root, self.limits)],
                     env=_client_environment(),
                     seconds=self.limits.batch_seconds + STARTUP_SECONDS,
                     max_stdout=stream_limit(

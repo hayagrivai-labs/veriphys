@@ -14,6 +14,7 @@ import pytest
 from support import checks, contract_of, edit, plan_of, program, statuses
 
 from veriphys.benchmarks.corpus import get_case
+from veriphys.canonical import sha256_bytes
 from veriphys.contracts.digest import canonical_contract
 from veriphys.errors import CapsuleError, RunnerError
 from veriphys.evidence.capsule import read_capsule
@@ -146,8 +147,30 @@ import os
 allowed = {"HOME", "TMPDIR", "LANG", "PATH", "HOSTNAME", "PYTHONHASHSEED", "OMP_NUM_THREADS",
            "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "GPG_KEY", "PYTHON_VERSION", "PYTHON_SHA256",
            "LC_CTYPE"}
-extra = set(os.environ) - allowed
+proxies = {"HTTP_PROXY", "HTTPS_PROXY", "FTP_PROXY", "NO_PROXY", "ALL_PROXY"}
+proxies |= {name.lower() for name in proxies}
+assert not any(os.environ.get(name) for name in proxies)
+extra = set(os.environ) - allowed - proxies
 assert not extra, sorted(extra)
+text = open("/proc/1/environ", "rb").read() + repr(dict(os.environ)).encode()
+result = b"sentinel" in text
+"""
+    assert probe(body) == 0
+
+
+def test_proxy_settings_of_the_docker_client_do_not_enter(tmp_path, monkeypatch):
+    """The client copies such settings into containers, and an address can hold a password."""
+    original = Path(os.environ.get("DOCKER_CONFIG", Path.home() / ".docker")) / "config.json"
+    settings = json.loads(original.read_text(encoding="utf-8")) if original.is_file() else {}
+    address = "http://sentinel:secret@proxy.invalid:3128"
+    settings["proxies"] = {
+        "default": {"httpProxy": address, "httpsProxy": address, "ftpProxy": address,
+                    "noProxy": "sentinel.invalid", "allProxy": address}
+    }  # fmt: skip
+    (tmp_path / "config.json").write_text(json.dumps(settings), encoding="utf-8")
+    monkeypatch.setenv("DOCKER_CONFIG", str(tmp_path))
+    body = """
+import os
 text = open("/proc/1/environ", "rb").read() + repr(dict(os.environ)).encode()
 result = b"sentinel" in text
 """
@@ -201,11 +224,21 @@ except OSError:
     assert probe(body) == 0
 
 
-def test_candidate_sees_no_more_of_the_plan_than_is_documented():
-    """The plan is mounted read-only. It contains limits, but no reference values."""
-    body = """
-text = open("/veriphys/plan/frozen_plan.json").read()
-result = '"plan_digest"' in text
+def test_candidate_sees_the_frozen_plan_and_nothing_else():
+    """The plan contains limits and points, but no reference formula, value or other file."""
+    expected = plan_of(DECAY).to_json()
+    for oracle in contract_of(DECAY).oracles:
+        formulas = getattr(oracle.implementation, "expressions", {}).values()
+        assert not any(json.dumps(text).encode() in expected for text in formulas)
+    body = f"""
+import hashlib, os
+found = []
+for folder, _, names in os.walk("/veriphys"):
+    found += [os.path.join(folder, name) for name in names]
+assert sorted(found) == ["/veriphys/candidate/candidate.py", "/veriphys/harness.py",
+                         "/veriphys/input/job.json", "/veriphys/plan/frozen_plan.json"], found
+data = open("/veriphys/plan/frozen_plan.json", "rb").read()
+result = hashlib.sha256(data).hexdigest() == {sha256_bytes(expected).removeprefix("sha256:")!r}
 """
     assert probe(body) == 1
 
@@ -261,11 +294,11 @@ def test_fork_bomb_is_contained():
         "        pass\n"
         "    return [[float(made)] * len(t_eval)]\n"
     )  # fmt: skip
-    (outcome,), _ = execute(text, case_seconds=20)
-    if outcome.ok:
-        assert 0 < outcome.values[0, 0] < 64
-    else:
-        assert outcome.status in {"TIMEOUT", "RESOURCE_LIMIT", "CANDIDATE_EXCEPTION"}
+    outcomes, _ = execute(text, 2, case_seconds=20)
+    # The limit is 64 processes with the harness, so fork must fail well before 500, and the
+    # second case must find the processes of the first one gone.
+    assert [item.status for item in outcomes] == ["OK", "OK"], outcomes
+    assert all(40 < item.values[0, 0] < 64 for item in outcomes)
     assert containers() == []
 
 
@@ -282,6 +315,22 @@ def test_orphans_of_one_case_do_not_use_up_the_processes_of_the_next():
     outcomes, _ = execute(text, 8)
     assert [item.status for item in outcomes] == ["OK"] * 8
     assert all(item.values[0, 0] == 20 for item in outcomes)
+
+
+def test_processes_that_leave_their_group_do_not_survive_their_case():
+    """Each case starts a process in its own session. The next case must not find it."""
+    text = "import os, time\n" + HEAD + (
+        "    others = [int(n) for n in os.listdir('/proc') if n.isdigit()]\n"
+        "    others = [n for n in others if n not in (1, os.getpid())]\n"
+        "    if os.fork() == 0:\n"
+        "        os.setsid()\n"
+        "        if os.fork() == 0:\n"
+        "            time.sleep(60)\n"
+        "        os._exit(0)\n"
+        "    return [[float(len(others))] * len(t_eval)]\n"
+    )  # fmt: skip
+    outcomes, _ = execute(text, 4)
+    assert [item.values[0, 0] for item in outcomes if item.ok] == [0.0] * 4, outcomes
 
 
 def test_output_flood_is_stopped():

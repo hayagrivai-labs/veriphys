@@ -37,6 +37,7 @@ from veriphys.planning.models import FrozenPlan
 from veriphys.planning.planner import create_plan, verify_plan
 from veriphys.planning.qualification import require_qualified
 from veriphys.problems import build_problem
+from veriphys.reporting.build import meta_summary
 from veriphys.reporting.models import (
     CandidateIdentity,
     MetaRecord,
@@ -50,11 +51,6 @@ from veriphys.runners.protocol import ExecutionRequest, FloatArray
 from veriphys.validators.base import CheckContext, Validator
 from veriphys.validators.decision import Measurement, decide
 from veriphys.validators.registry import validator_for
-
-NOTE = (
-    "Detected seeded defects of the verification system itself, out of a curated list. This is not "
-    "a measure of how reliable VeriPhys is in general."
-)
 
 Level = Literal["M1", "M2", "M3", "M4"]
 
@@ -261,13 +257,14 @@ def _edit(contract: Contract, change: Callable[[dict[str, Any]], None]) -> Contr
     return parse_contract_data(document)
 
 
-def _rejected(action: Callable[[], object]) -> tuple[bool, str]:
+def _rejected(action: Callable[[], object], cause: str) -> tuple[bool, str]:
+    """Whether an action is refused for the expected reason. Any other refusal does not count."""
     try:
         action()
     except VeriPhysError as exc:
         codes = [item.code for item in getattr(exc, "diagnostics", ()) if item.severity == "error"]
         text = f"{type(exc).__name__}: {exc}" + (f" [{', '.join(codes)}]" if codes else "")
-        return True, text[:300]
+        return cause in text, text[:300]
     return False, "accepted without an error"
 
 
@@ -287,7 +284,7 @@ def _oracle_records() -> Iterable[MetaRecord]:
     for name, change in wrong.items():
         oracles = build_oracles(item.contract, item.problem)
         oracles["closed_form"] = _WrongOracle(oracles["closed_form"], change)
-        runner = ModelRunner(item.exact)
+        runner = ModelRunner(item.exact, item.problem.output_scale)
         executor = PlanExecutor(item.contract, item.plan, runner, oracles=oracles)
         records = executor.run(search=False, minimise=False, skip_kinds=METHOD_SPECIFIC)
         failed = [r for r in records if r.status != "PASS"]
@@ -321,20 +318,32 @@ def _oracle_records() -> Iterable[MetaRecord]:
                 del provenance[key]
         document["oracle_relationships"][0]["asserted"] = "INDEPENDENT_EVIDENCE_ROUTE"
 
-    edits: dict[str, tuple[Contract, Callable[[dict[str, Any]], None]]] = {
-        "closed form grows instead of decaying": (decay, set_expression("y0*exp(k*t)")),
-        "closed form misses the initial value": (decay, set_expression("y0*exp(-k*t)/2")),
-        "closed form has the wrong dimension": (decay, set_expression("k*y0*exp(-k*t)")),
-        "manufactured source lacks a term": (heat, wrong_source),
-        "shared dependency asserted as independent": (damped, assert_independent),
-        "missing provenance asserted as independent": (decay, hide_provenance),
-    }
-    for name, (contract, edit) in edits.items():
+    def enormous_limit(document: dict[str, Any]) -> None:
+        document["verification"]["tolerances"]["decay.reference"]["absolute"] = 1e300
+
+    def call_solver_exact(document: dict[str, Any]) -> None:
+        solver = next(item for item in document["oracles"] if item["kind"] == "numerical")
+        solver["kind"] = "analytical"
+
+    residual, false = "symbolic_residual is FAIL", "oracle.false_relationship"
+    edits: dict[str, tuple[Contract, Callable[[dict[str, Any]], None], str]] = {
+        "closed form grows instead of decaying": (decay, set_expression("y0*exp(k*t)"), residual),
+        "closed form misses the initial value": (decay, set_expression("y0*exp(-k*t)/2"), residual),
+        "closed form has the wrong dimension": (
+            decay, set_expression("k*y0*exp(-k*t)"), "unit.inconsistent",
+        ),
+        "manufactured source lacks a term": (heat, wrong_source, residual),
+        "limit larger than any error": (decay, enormous_limit, "noise.decay.reference"),
+        "numerical solver declared as a closed form": (decay, call_solver_exact, "oracle.kind"),
+        "shared dependency asserted as independent": (damped, assert_independent, false),
+        "missing provenance asserted as independent": (decay, hide_provenance, false),
+    }  # fmt: skip
+    for name, (contract, edit, cause) in edits.items():
 
         def action(contract: Contract = contract, edit: Any = edit) -> object:
             return qualify(_edit(contract, edit))
 
-        detected, evidence = _rejected(action)
+        detected, evidence = _rejected(action, cause)
         yield _record(
             f"M2.contract.{name.replace(' ', '_')}", "M2", f"contract oracle: {name}",
             detected, evidence,
@@ -361,7 +370,7 @@ def _oracle_records() -> Iterable[MetaRecord]:
             }
         ]
 
-    detected, evidence = _rejected(lambda: qualify(_edit(decay, forged_provenance)))
+    detected, evidence = _rejected(lambda: qualify(_edit(decay, forged_provenance)), "")
     yield _record(
         "M2.contract.invented_provenance", "M2",
         "contract oracle: false provenance that hides a common origin of two oracles",
@@ -417,52 +426,119 @@ def _plan_records() -> Iterable[MetaRecord]:
         )
 
     def add(data: bytes) -> object:
-        runner = ModelRunner(item.exact)
+        runner = ModelRunner(item.exact, item.problem.output_scale)
         return PlanExecutor(contract, plan, runner).run(
             search=False, supplemental=read_supplemental(data)
         )
 
-    actions: dict[str, Callable[[], object]] = {
-        "contract limit loosened after the freeze": lambda: verify_plan(
-            plan, _edit(contract, looser)
+    def optional_evidence(document: dict[str, Any]) -> None:
+        claim = next(item for item in document["claims"] if item["required"])
+        document["obligations"] = [
+            {"id": "extra", "claim_id": claim["id"], "required": False},
+            {"id": "main", "claim_id": claim["id"], "required": True},
+        ]
+
+    def constant_quantity(document: dict[str, Any]) -> None:
+        claim = next(i for i in document["claims"] if i["predicate"]["kind"] == "invariant")
+        claim["predicate"].update(quantity="m", unit="kg")
+
+    def millimetres(document: dict[str, Any]) -> None:
+        document["problem"]["variables"][1]["unit"] = "mm"
+
+    actions: list[tuple[str, str, Callable[[], object]]] = [
+        (
+            "contract limit loosened after the freeze",
+            "different contract",
+            lambda: verify_plan(plan, _edit(contract, looser)),
         ),
-        "plan limit loosened": lambda: verify_plan(
-            plan.model_copy(update={"checks": weakened}), contract
+        (
+            "plan limit loosened",
+            "recorded digest",
+            lambda: verify_plan(plan.model_copy(update={"checks": weakened}), contract),
         ),
-        "plan limit loosened and digest recomputed": lambda: verify_plan(
-            _rehash(plan, checks=weakened), contract
+        (
+            "plan limit loosened and digest recomputed",
+            "compiles to",
+            lambda: verify_plan(_rehash(plan, checks=weakened), contract),
         ),
-        "frozen check deleted and digest recomputed": lambda: verify_plan(
-            _rehash(plan, checks=fewer), contract
+        (
+            "frozen check deleted and digest recomputed",
+            "compiles to",
+            lambda: verify_plan(_rehash(plan, checks=fewer), contract),
         ),
-        "sample points removed and digest recomputed": lambda: verify_plan(
-            _rehash(plan, checks=tuple(single if c.id == target.id else c for c in plan.checks)),
-            contract,
-        ),
-        "obligations made optional and digest recomputed": lambda: verify_plan(
-            _rehash(plan, obligations=optional), contract
-        ),
-        "another verifier build claimed": lambda: verify_plan(
-            _rehash(
-                plan,
-                planner=plan.planner.model_copy(update={"source_digest": sha256_bytes(b"other")}),
+        (
+            "sample points removed and digest recomputed",
+            "compiles to",
+            lambda: verify_plan(
+                _rehash(
+                    plan, checks=tuple(single if c.id == target.id else c for c in plan.checks)
+                ),
+                contract,
             ),
-            contract,
         ),
-        "unknown schema version": lambda: _edit(contract, set_version),
-        "inconsistent unit": lambda: require_valid(_edit(contract, wrong_unit)),
-        "range outside the declared constraint": lambda: require_valid(_edit(contract, unbounded)),
-        "supplemental check replaces a frozen check": lambda: add(
-            supplemental(id="oscillator.reference.fixed")
+        (
+            "obligations made optional and digest recomputed",
+            "compiles to",
+            lambda: verify_plan(_rehash(plan, obligations=optional), contract),
         ),
-        "supplemental check changes a limit": lambda: add(supplemental(tolerance=1.0)),
-        "supplemental check deletes an obligation": lambda: add(supplemental(remove=True)),
-        "supplemental check for an unknown obligation": lambda: add(
-            supplemental(obligation_id="oscillator.unknown")
+        (
+            "another verifier build claimed",
+            "different build",
+            lambda: verify_plan(
+                _rehash(
+                    plan,
+                    planner=plan.planner.model_copy(
+                        update={"source_digest": sha256_bytes(b"other")}
+                    ),
+                ),
+                contract,
+            ),
         ),
-    }
-    for name, action in actions.items():
-        detected, evidence = _rejected(action)
+        ("unknown schema version", "schema.version", lambda: _edit(contract, set_version)),
+        (
+            "inconsistent unit",
+            "unit.inconsistent",
+            lambda: require_valid(_edit(contract, wrong_unit)),
+        ),
+        (
+            "range outside the declared constraint",
+            "domain.constraint",
+            lambda: require_valid(_edit(contract, unbounded)),
+        ),
+        (
+            "supplemental check replaces a frozen check",
+            "would replace a check",
+            lambda: add(supplemental(id="oscillator.reference.fixed")),
+        ),
+        (
+            "supplemental check changes a limit",
+            "may only add points",
+            lambda: add(supplemental(tolerance=1.0)),
+        ),
+        (
+            "supplemental check deletes an obligation",
+            "may only add points",
+            lambda: add(supplemental(remove=True)),
+        ),
+        (
+            "supplemental check for an unknown obligation",
+            "no frozen obligation",
+            lambda: add(supplemental(obligation_id="oscillator.unknown")),
+        ),
+        (
+            "optional evidence attached to a required claim",
+            "claim.weakened",
+            lambda: require_valid(_edit(contract, optional_evidence)),
+        ),
+        (
+            "invariant that names no state",
+            "claim.vacuous",
+            lambda: require_valid(_edit(contract, constant_quantity)),
+        ),
+        ("unit of another size", "unit.scale", lambda: require_valid(_edit(contract, millimetres))),
+    ]
+    for name, cause, action in actions:
+        detected, evidence = _rejected(action, cause)
         yield _record(
             f"M3.{name.replace(' ', '_')}", "M3", f"contract or plan: {name}", detected, evidence
         )
@@ -479,12 +555,21 @@ def _archive(files: Iterable[tuple[str, bytes]]) -> bytes:
     return buffer.getvalue()
 
 
-def _forge(files: Mapping[str, bytes], change: Callable[[dict[str, Any]], None]) -> bytes:
-    """Edit the report and recompute every checksum, manifest entry and graph that depends on it."""
+def _forge(
+    files: Mapping[str, bytes],
+    change: Callable[[dict[str, Any]], None],
+    original: cap.Capsule | None = None,
+) -> bytes:
+    """Edit the report and recompute every checksum, manifest entry and graph that depends on it.
+
+    With ``original``, everything that VeriPhys derives from check records is derived again too.
+    """
     document = load_json(files[cap.REPORT].decode())
     change(document)
     # Parsed without the consistency check: the capsule reader has to find the forgery.
     report = Report.model_validate_json(canonical_json(document))
+    if original is not None:
+        report = cap.derived_report(original.contract, original.plan, report, original.runs)
     updated = {
         **files,
         cap.REPORT: report.to_json(),
@@ -493,18 +578,26 @@ def _forge(files: Mapping[str, bytes], change: Callable[[dict[str, Any]], None])
     return cap.pack(updated, report)
 
 
-def _hide_failure(document: dict[str, Any], *, consistent: bool) -> None:
-    """Turn FAIL into PASS, either in the headline only or in every derived field."""
-    document["overall_status"] = "PASS"
-    if not consistent:
-        return
-    for group in ("claims", "obligations"):
-        for row in document[group]:
-            row["status"] = "PASS" if row["status"] == "FAIL" else row["status"]
+def _hide_failure(document: dict[str, Any]) -> None:
+    """Turn every failed check into a passed one."""
     for check in document["checks"]:
         if check["status"] == "FAIL":
             check.update(status="PASS", observed=0.0, counterexample=None, reason=None)
             check["sampling"].update(failed=0, passed=check["sampling"]["evaluated"])
+
+
+def _change_headline(document: dict[str, Any]) -> None:
+    document["overall_status"] = "PASS"
+
+
+def _change_claim(document: dict[str, Any]) -> None:
+    document["claims"][-1]["scope"] = "every input"
+
+
+def _hide_run(document: dict[str, Any]) -> None:
+    """Drop one run from the check that accounts for all of them."""
+    check = document["checks"][0]
+    check["request_digests"] = check["request_digests"][1:]
 
 
 def _drop_failures(document: dict[str, Any]) -> None:
@@ -532,13 +625,14 @@ def _evidence_records() -> Iterable[MetaRecord]:
 
         def record(function: Any) -> dict[str, bytes]:
             assure(
-                contract, plan, ModelRunner(function), identity,
+                contract, plan, ModelRunner(function, problem.output_scale), identity,
                 evidence_path=path, mutation=False, meta=False,
             )  # fmt: skip
             return dict(cap.read_members(path))
 
         files = record(wrong)
-        if cap.read_capsule(path).report.overall_status != "FAIL":
+        original = cap.read_capsule(path)
+        if original.report.overall_status != "FAIL":
             raise MetaSuiteError("the seeded defect does not fail")
         if not replay_capsule(path).matches:
             raise MetaSuiteError("an untouched capsule does not replay")
@@ -561,37 +655,67 @@ def _evidence_records() -> Iterable[MetaRecord]:
 
         def replayed(data: bytes) -> tuple[bool, str]:
             path.write_bytes(data)
-            rejected, text = _rejected(lambda: cap.read_capsule(path))
-            if rejected:
-                return True, text
             result = replay_capsule(path)
             return not result.matches, "; ".join(result.differences)[:300] or "replay agrees"
 
-        consistent = _forge(files, lambda d: _hide_failure(d, consistent=True))
-        tampering: dict[str, Callable[[], object]] = {
-            "stored output changed": reread(_archive({**files, artifact: bytes(flipped)}.items())),
-            "verdict changed": reread(_archive({**files, cap.REPORT: headline}.items())),
-            "verdict changed and checksums recomputed": reread(
-                _forge(files, lambda d: _hide_failure(d, consistent=False))
+        tampering: list[tuple[str, str, Callable[[], object]]] = [
+            (
+                "stored output changed",
+                "checksum mismatch",
+                reread(_archive({**files, artifact: bytes(flipped)}.items())),
             ),
-            "failing obligations removed and checksums recomputed": reread(
-                _forge(files, _drop_failures)
+            (
+                "verdict changed",
+                "checksum mismatch",
+                reread(_archive({**files, cap.REPORT: headline}.items())),
             ),
-            "contract replaced": reread(
-                _archive({**files, cap.CONTRACT: canonical_contract(loose)}.items())
+            (
+                "verdict changed and checksums recomputed",
+                "overall status does not follow",
+                reread(_forge(files, _change_headline)),
             ),
-            "member removed": reread(_archive(m for m in members if m[0] != artifact)),
-            "member added": reread(_archive([*members, ("notes.txt", b"hello")])),
-            "member with a path outside the archive": reread(
-                _archive([*members, ("../outside.txt", b"hello")])
+            (
+                "failing obligations removed and checksums recomputed",
+                "frozen obligations",
+                reread(_forge(files, _drop_failures)),
             ),
-        }
-        for name, action in tampering.items():
-            detected, evidence = _rejected(action)
+            (
+                "contract replaced",
+                "checksum mismatch",
+                reread(_archive({**files, cap.CONTRACT: canonical_contract(loose)}.items())),
+            ),
+            (
+                "member removed",
+                "checksum list",
+                reread(_archive(m for m in members if m[0] != artifact)),
+            ),
+            (
+                "member added",
+                "unexpected member",
+                reread(_archive([*members, ("notes.txt", b"hello")])),
+            ),
+            (
+                "member with a path outside the archive",
+                "unexpected member",
+                reread(_archive([*members, ("../outside.txt", b"hello")])),
+            ),
+            (
+                "scope of a claim widened and checksums recomputed",
+                "'claims' does not follow",
+                reread(_forge(files, _change_claim)),
+            ),
+            (
+                "run hidden and checksums recomputed",
+                "no check accounts for",
+                reread(_forge(files, _hide_run, original)),
+            ),
+        ]
+        for name, cause, action in tampering:
+            detected, evidence = _rejected(action, cause)
             yield _record(
                 f"M4.{name.replace(' ', '_')}", "M4", f"capsule: {name}", detected, evidence
             )
-        detected, evidence = replayed(consistent)
+        detected, evidence = replayed(_forge(files, _hide_failure, original))
         yield _record(
             "M4.every_verdict_rewritten_consistently", "M4",
             "capsule: every verdict and checksum rewritten, stored outputs unchanged",
@@ -623,13 +747,6 @@ def _record(
     )  # fmt: skip
 
 
-def not_run(reason: str) -> MetaSummary:
-    return MetaSummary(
-        status="NOT_RUN", reason=reason, detected=0, total=0, records=(), known_blind_spots=(),
-        note=NOTE,
-    )  # fmt: skip
-
-
 @lru_cache(maxsize=1)
 def run_meta_suite() -> MetaSummary:
     """Run the curated suite once per process. It uses packaged cases, not the user's contract."""
@@ -641,15 +758,4 @@ def run_meta_suite() -> MetaSummary:
         *_plan_records(),
         *_evidence_records(),
     )
-    required = [item for item in records if item.expected == "DETECTED"]
-    return MetaSummary(
-        status="COMPLETED",
-        reason=None,
-        detected=sum(item.detected for item in required),
-        total=len(required),
-        records=records,
-        known_blind_spots=tuple(
-            item.defect for item in records if item.expected == "NOT_DETECTED" and not item.detected
-        ),
-        note=NOTE,
-    )
+    return meta_summary(records)

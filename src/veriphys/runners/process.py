@@ -161,14 +161,12 @@ def decode_outcomes(
         frames = parse_frames(result.stdout, max_array_bytes + 10_000)
     except ProtocolError as exc:
         frames, problem = [], str(exc)
+    # The harness writes its description before it loads the candidate, so only the first frame
+    # can be one. A later one was written by the candidate.
+    if frames and frames[0][0].get("kind") == "begin":
+        environment = _environment(frames[0][0])
+        frames = frames[1:]
     for header, payload in frames:
-        if header.get("kind") == "begin":
-            environment = {
-                key: value
-                for key, value in header.items()
-                if key in {"python", "numpy", "scipy", "platform", "variables"}
-            }
-            continue
         index, status = header.get("index"), header.get("status")
         if type(index) is not int or not 0 <= index < len(requests) or index in found:
             continue
@@ -192,6 +190,19 @@ def decode_outcomes(
         for index, request in enumerate(requests)
     ]
     return outcomes, environment
+
+
+def _environment(header: Mapping[str, Any]) -> dict[str, Any]:
+    """Facts about the interpreter, as short printable text."""
+    facts: dict[str, Any] = {
+        key: clean_text(value, 100)
+        for key in ("python", "numpy", "scipy", "platform")
+        if isinstance(value := header.get(key), str)
+    }
+    names = header.get("variables")
+    if isinstance(names, list):
+        facts["variables"] = [clean_text(str(item), 100) for item in names[:100]]
+    return facts
 
 
 def _outcome(
