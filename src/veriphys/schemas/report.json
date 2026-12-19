@@ -1,0 +1,1128 @@
+{
+  "$defs": {
+    "AssuranceProfile": {
+      "additionalProperties": false,
+      "description": "Separate facts, deliberately not combined into a score.",
+      "properties": {
+        "contract_qualification": {
+          "title": "Contract Qualification",
+          "type": "string"
+        },
+        "contract_review": {
+          "title": "Contract Review",
+          "type": "string"
+        },
+        "counterexample_search": {
+          "title": "Counterexample Search",
+          "type": "string"
+        },
+        "execution_isolation": {
+          "title": "Execution Isolation",
+          "type": "string"
+        },
+        "formal_certificates": {
+          "const": "none",
+          "title": "Formal Certificates",
+          "type": "string"
+        },
+        "high_assurance": {
+          "title": "High Assurance",
+          "type": "boolean"
+        },
+        "high_assurance_blockers": {
+          "items": {
+            "type": "string"
+          },
+          "title": "High Assurance Blockers",
+          "type": "array"
+        },
+        "meta_assurance": {
+          "title": "Meta Assurance",
+          "type": "string"
+        },
+        "mutation": {
+          "title": "Mutation",
+          "type": "string"
+        },
+        "oracle_review": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Oracle Review",
+          "type": "object"
+        },
+        "physical_model_validation": {
+          "const": "NOT_PERFORMED",
+          "title": "Physical Model Validation",
+          "type": "string"
+        }
+      },
+      "required": [
+        "execution_isolation",
+        "contract_review",
+        "oracle_review",
+        "contract_qualification",
+        "counterexample_search",
+        "mutation",
+        "meta_assurance",
+        "formal_certificates",
+        "physical_model_validation",
+        "high_assurance",
+        "high_assurance_blockers"
+      ],
+      "title": "AssuranceProfile",
+      "type": "object"
+    },
+    "CandidateIdentity": {
+      "additionalProperties": false,
+      "properties": {
+        "digest": {
+          "title": "Digest",
+          "type": "string"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        }
+      },
+      "required": [
+        "label",
+        "digest"
+      ],
+      "title": "CandidateIdentity",
+      "type": "object"
+    },
+    "CheckRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "allowed": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Allowed"
+        },
+        "assumptions": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Assumptions",
+          "type": "array"
+        },
+        "check_id": {
+          "title": "Check Id",
+          "type": "string"
+        },
+        "claim_id": {
+          "title": "Claim Id",
+          "type": "string"
+        },
+        "counterexample": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Counterexample"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "details": {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "title": "Details",
+          "type": "object"
+        },
+        "execution_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Execution Ids",
+          "type": "array"
+        },
+        "mode": {
+          "enum": [
+            "fixed",
+            "search",
+            "supplemental"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "obligation_id": {
+          "title": "Obligation Id",
+          "type": "string"
+        },
+        "observed": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Observed"
+        },
+        "oracle_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Oracle Ids",
+          "type": "array"
+        },
+        "predicate": {
+          "title": "Predicate",
+          "type": "string"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Reason"
+        },
+        "request_digests": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Request Digests",
+          "type": "array"
+        },
+        "required": {
+          "title": "Required",
+          "type": "boolean"
+        },
+        "sampling": {
+          "$ref": "#/$defs/SamplingRecord"
+        },
+        "status": {
+          "enum": [
+            "PASS",
+            "FAIL",
+            "INCONCLUSIVE",
+            "ERROR",
+            "NOT_RUN"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "summary": {
+          "title": "Summary",
+          "type": "string"
+        },
+        "tolerance": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Tolerance"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Unit"
+        },
+        "validator_id": {
+          "title": "Validator Id",
+          "type": "string"
+        },
+        "validator_version": {
+          "title": "Validator Version",
+          "type": "string"
+        },
+        "worst_point": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "additionalProperties": {
+                  "type": "number"
+                },
+                "type": "object"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Worst Point"
+        }
+      },
+      "required": [
+        "check_id",
+        "obligation_id",
+        "claim_id",
+        "status",
+        "required",
+        "mode",
+        "predicate",
+        "summary",
+        "reason",
+        "validator_id",
+        "validator_version",
+        "oracle_ids",
+        "tolerance",
+        "sampling",
+        "observed",
+        "allowed",
+        "unit",
+        "worst_point",
+        "details",
+        "assumptions",
+        "request_digests",
+        "execution_ids",
+        "counterexample"
+      ],
+      "title": "CheckRecord",
+      "type": "object"
+    },
+    "ClaimRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "assumptions": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Assumptions",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "obligation_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Obligation Ids",
+          "type": "array"
+        },
+        "required": {
+          "title": "Required",
+          "type": "boolean"
+        },
+        "scope": {
+          "title": "Scope",
+          "type": "string"
+        },
+        "statement": {
+          "title": "Statement",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "PASS",
+            "FAIL",
+            "INCONCLUSIVE",
+            "ERROR",
+            "NOT_RUN"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "target": {
+          "title": "Target",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "statement",
+        "target",
+        "required",
+        "status",
+        "scope",
+        "assumptions",
+        "obligation_ids"
+      ],
+      "title": "ClaimRecord",
+      "type": "object"
+    },
+    "Counterexample": {
+      "additionalProperties": false,
+      "description": "Inputs at which a declared predicate is violated.",
+      "properties": {
+        "allowed": {
+          "title": "Allowed",
+          "type": "number"
+        },
+        "candidate_digest": {
+          "title": "Candidate Digest",
+          "type": "string"
+        },
+        "claim_id": {
+          "title": "Claim Id",
+          "type": "string"
+        },
+        "confirmed_by_second_run": {
+          "title": "Confirmed By Second Run",
+          "type": "boolean"
+        },
+        "contract_digest": {
+          "title": "Contract Digest",
+          "type": "string"
+        },
+        "minimality": {
+          "const": "heuristic",
+          "title": "Minimality",
+          "type": "string"
+        },
+        "minimisation_history": {
+          "items": {
+            "additionalProperties": {
+              "$ref": "#/$defs/JsonValue"
+            },
+            "type": "object"
+          },
+          "title": "Minimisation History",
+          "type": "array"
+        },
+        "obligation_id": {
+          "title": "Obligation Id",
+          "type": "string"
+        },
+        "observed": {
+          "title": "Observed",
+          "type": "number"
+        },
+        "oracle_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Oracle Ids",
+          "type": "array"
+        },
+        "original_point": {
+          "additionalProperties": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object"
+          },
+          "title": "Original Point",
+          "type": "object"
+        },
+        "original_ratio": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Original Ratio"
+        },
+        "point": {
+          "additionalProperties": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object"
+          },
+          "title": "Point",
+          "type": "object"
+        },
+        "ratio": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Ratio"
+        },
+        "reproduction": {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "title": "Reproduction",
+          "type": "object"
+        },
+        "request_digests": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Request Digests",
+          "type": "array"
+        },
+        "seed": {
+          "title": "Seed",
+          "type": "integer"
+        },
+        "summary": {
+          "title": "Summary",
+          "type": "string"
+        }
+      },
+      "required": [
+        "claim_id",
+        "obligation_id",
+        "point",
+        "original_point",
+        "summary",
+        "observed",
+        "allowed",
+        "ratio",
+        "original_ratio",
+        "oracle_ids",
+        "minimality",
+        "minimisation_history",
+        "confirmed_by_second_run",
+        "seed",
+        "request_digests",
+        "contract_digest",
+        "candidate_digest",
+        "reproduction"
+      ],
+      "title": "Counterexample",
+      "type": "object"
+    },
+    "JsonValue": {},
+    "MetaRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "defect": {
+          "title": "Defect",
+          "type": "string"
+        },
+        "detected": {
+          "title": "Detected",
+          "type": "boolean"
+        },
+        "evidence": {
+          "title": "Evidence",
+          "type": "string"
+        },
+        "expected": {
+          "enum": [
+            "DETECTED",
+            "NOT_DETECTED"
+          ],
+          "title": "Expected",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "level": {
+          "enum": [
+            "M1",
+            "M2",
+            "M3",
+            "M4"
+          ],
+          "title": "Level",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "level",
+        "defect",
+        "expected",
+        "detected",
+        "evidence"
+      ],
+      "title": "MetaRecord",
+      "type": "object"
+    },
+    "MetaSummary": {
+      "additionalProperties": false,
+      "description": "Whether deliberately broken parts of VeriPhys are noticed by its own curated suite.",
+      "properties": {
+        "detected": {
+          "title": "Detected",
+          "type": "integer"
+        },
+        "known_blind_spots": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Known Blind Spots",
+          "type": "array"
+        },
+        "note": {
+          "title": "Note",
+          "type": "string"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Reason"
+        },
+        "records": {
+          "items": {
+            "$ref": "#/$defs/MetaRecord"
+          },
+          "title": "Records",
+          "type": "array"
+        },
+        "status": {
+          "enum": [
+            "COMPLETED",
+            "NOT_RUN"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "total": {
+          "title": "Total",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "status",
+        "reason",
+        "detected",
+        "total",
+        "records",
+        "known_blind_spots",
+        "note"
+      ],
+      "title": "MetaSummary",
+      "type": "object"
+    },
+    "MutantRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "title": "Description",
+          "type": "string"
+        },
+        "evidence": {
+          "title": "Evidence",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "killed_by": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Killed By",
+          "type": "array"
+        },
+        "level": {
+          "enum": [
+            "model",
+            "program"
+          ],
+          "title": "Level",
+          "type": "string"
+        },
+        "operator": {
+          "title": "Operator",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "KILLED",
+            "SURVIVED",
+            "INCONCLUSIVE",
+            "INVALID",
+            "EQUIVALENT_CANDIDATE",
+            "TIMEOUT",
+            "ERROR"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "operator",
+        "description",
+        "level",
+        "status",
+        "killed_by",
+        "evidence"
+      ],
+      "title": "MutantRecord",
+      "type": "object"
+    },
+    "MutationSummary": {
+      "additionalProperties": false,
+      "description": "How well the frozen checks detect reviewed defects. It says nothing about the candidate.",
+      "properties": {
+        "by_operator": {
+          "additionalProperties": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object"
+          },
+          "title": "By Operator",
+          "type": "object"
+        },
+        "counts": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "title": "Counts",
+          "type": "object"
+        },
+        "denominator": {
+          "title": "Denominator",
+          "type": "integer"
+        },
+        "generated": {
+          "title": "Generated",
+          "type": "integer"
+        },
+        "killed": {
+          "title": "Killed",
+          "type": "integer"
+        },
+        "kills_by_obligation": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "title": "Kills By Obligation",
+          "type": "object"
+        },
+        "mutants": {
+          "items": {
+            "$ref": "#/$defs/MutantRecord"
+          },
+          "title": "Mutants",
+          "type": "array"
+        },
+        "not_run": {
+          "title": "Not Run",
+          "type": "integer"
+        },
+        "note": {
+          "title": "Note",
+          "type": "string"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Reason"
+        },
+        "score": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Score"
+        },
+        "status": {
+          "enum": [
+            "COMPLETED",
+            "NOT_RUN"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "reason",
+        "generated",
+        "not_run",
+        "counts",
+        "killed",
+        "denominator",
+        "score",
+        "by_operator",
+        "kills_by_obligation",
+        "mutants",
+        "note"
+      ],
+      "title": "MutationSummary",
+      "type": "object"
+    },
+    "ObligationRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "check_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Check Ids",
+          "type": "array"
+        },
+        "claim_id": {
+          "title": "Claim Id",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "implicit": {
+          "title": "Implicit",
+          "type": "boolean"
+        },
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        },
+        "required": {
+          "title": "Required",
+          "type": "boolean"
+        },
+        "status": {
+          "enum": [
+            "PASS",
+            "FAIL",
+            "INCONCLUSIVE",
+            "ERROR",
+            "NOT_RUN"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "claim_id",
+        "kind",
+        "required",
+        "implicit",
+        "status",
+        "check_ids"
+      ],
+      "title": "ObligationRecord",
+      "type": "object"
+    },
+    "QualificationRecord": {
+      "additionalProperties": false,
+      "description": "Result of applying the frozen checks to VeriPhys's own solution of the contract.",
+      "properties": {
+        "check_id": {
+          "title": "Check Id",
+          "type": "string"
+        },
+        "ratio": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Ratio"
+        },
+        "status": {
+          "enum": [
+            "PASS",
+            "FAIL",
+            "INCONCLUSIVE",
+            "ERROR",
+            "NOT_RUN"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "summary": {
+          "title": "Summary",
+          "type": "string"
+        }
+      },
+      "required": [
+        "check_id",
+        "status",
+        "ratio",
+        "summary"
+      ],
+      "title": "QualificationRecord",
+      "type": "object"
+    },
+    "SamplingRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "evaluated": {
+          "title": "Evaluated",
+          "type": "integer"
+        },
+        "excluded": {
+          "title": "Excluded",
+          "type": "integer"
+        },
+        "failed": {
+          "title": "Failed",
+          "type": "integer"
+        },
+        "inconclusive": {
+          "title": "Inconclusive",
+          "type": "integer"
+        },
+        "passed": {
+          "title": "Passed",
+          "type": "integer"
+        },
+        "planned": {
+          "title": "Planned",
+          "type": "integer"
+        },
+        "seed": {
+          "title": "Seed",
+          "type": "integer"
+        },
+        "strategy": {
+          "title": "Strategy",
+          "type": "string"
+        },
+        "uninformative": {
+          "title": "Uninformative",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "strategy",
+        "seed",
+        "planned",
+        "evaluated",
+        "passed",
+        "failed",
+        "inconclusive",
+        "uninformative",
+        "excluded"
+      ],
+      "title": "SamplingRecord",
+      "type": "object"
+    },
+    "Tolerance": {
+      "additionalProperties": false,
+      "description": "``error <= absolute + relative * norm(reference)``, per component, in declared units.",
+      "properties": {
+        "absolute": {
+          "minimum": 0,
+          "title": "Absolute",
+          "type": "number"
+        },
+        "norm": {
+          "enum": [
+            "max",
+            "rms"
+          ],
+          "title": "Norm",
+          "type": "string"
+        },
+        "rationale": {
+          "maxLength": 4000,
+          "minLength": 1,
+          "title": "Rationale",
+          "type": "string"
+        },
+        "relative": {
+          "minimum": 0,
+          "title": "Relative",
+          "type": "number"
+        }
+      },
+      "required": [
+        "absolute",
+        "relative",
+        "norm",
+        "rationale"
+      ],
+      "title": "Tolerance",
+      "type": "object"
+    }
+  },
+  "$id": "https://github.com/hayagrivai-labs/veriphys/schemas/report/1.0",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "artifacts": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "title": "Artifacts",
+      "type": "object"
+    },
+    "candidate": {
+      "$ref": "#/$defs/CandidateIdentity"
+    },
+    "checks": {
+      "items": {
+        "$ref": "#/$defs/CheckRecord"
+      },
+      "title": "Checks",
+      "type": "array"
+    },
+    "claims": {
+      "items": {
+        "$ref": "#/$defs/ClaimRecord"
+      },
+      "title": "Claims",
+      "type": "array"
+    },
+    "contract": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "title": "Contract",
+      "type": "object"
+    },
+    "created_at": {
+      "title": "Created At",
+      "type": "string"
+    },
+    "execution": {
+      "additionalProperties": {
+        "$ref": "#/$defs/JsonValue"
+      },
+      "title": "Execution",
+      "type": "object"
+    },
+    "interpretation": {
+      "title": "Interpretation",
+      "type": "string"
+    },
+    "limitations": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Limitations",
+      "type": "array"
+    },
+    "meta_assurance": {
+      "$ref": "#/$defs/MetaSummary"
+    },
+    "mutation": {
+      "$ref": "#/$defs/MutationSummary"
+    },
+    "obligations": {
+      "items": {
+        "$ref": "#/$defs/ObligationRecord"
+      },
+      "title": "Obligations",
+      "type": "array"
+    },
+    "oracle_graph": {
+      "additionalProperties": {
+        "$ref": "#/$defs/JsonValue"
+      },
+      "title": "Oracle Graph",
+      "type": "object"
+    },
+    "overall_status": {
+      "enum": [
+        "PASS",
+        "FAIL",
+        "INCONCLUSIVE",
+        "ERROR",
+        "NOT_RUN"
+      ],
+      "title": "Overall Status",
+      "type": "string"
+    },
+    "plan_digest": {
+      "title": "Plan Digest",
+      "type": "string"
+    },
+    "product": {
+      "const": "veriphys",
+      "title": "Product",
+      "type": "string"
+    },
+    "product_version": {
+      "title": "Product Version",
+      "type": "string"
+    },
+    "profile": {
+      "$ref": "#/$defs/AssuranceProfile"
+    },
+    "qualification": {
+      "items": {
+        "$ref": "#/$defs/QualificationRecord"
+      },
+      "title": "Qualification",
+      "type": "array"
+    },
+    "runner": {
+      "additionalProperties": {
+        "$ref": "#/$defs/JsonValue"
+      },
+      "title": "Runner",
+      "type": "object"
+    },
+    "schema": {
+      "const": "veriphys.report",
+      "title": "Schema",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "verifier_digest": {
+      "title": "Verifier Digest",
+      "type": "string"
+    }
+  },
+  "required": [
+    "schema",
+    "schema_version",
+    "product",
+    "product_version",
+    "created_at",
+    "overall_status",
+    "interpretation",
+    "contract",
+    "plan_digest",
+    "candidate",
+    "verifier_digest",
+    "runner",
+    "claims",
+    "obligations",
+    "checks",
+    "oracle_graph",
+    "mutation",
+    "meta_assurance",
+    "qualification",
+    "profile",
+    "execution",
+    "artifacts",
+    "limitations"
+  ],
+  "title": "Report",
+  "type": "object"
+}

@@ -1,0 +1,503 @@
+{
+  "$defs": {
+    "Budgets": {
+      "additionalProperties": false,
+      "description": "Contract budgets. System hard caps may be stricter.",
+      "properties": {
+        "max_cases": {
+          "maximum": 5000,
+          "minimum": 1,
+          "title": "Max Cases",
+          "type": "integer"
+        },
+        "max_mutants": {
+          "maximum": 200,
+          "minimum": 0,
+          "title": "Max Mutants",
+          "type": "integer"
+        },
+        "max_seconds": {
+          "exclusiveMinimum": 0,
+          "maximum": 3600,
+          "title": "Max Seconds",
+          "type": "number"
+        }
+      },
+      "required": [
+        "max_cases",
+        "max_mutants",
+        "max_seconds"
+      ],
+      "title": "Budgets",
+      "type": "object"
+    },
+    "PlannedCheck": {
+      "additionalProperties": false,
+      "description": "One check. ``mode`` is ``fixed`` for listed points and ``search`` for a bounded search.\n\n``required`` says whether the obligation's own verdict needs this check. Whether the obligation\nis required for the overall verdict is recorded on the obligation.",
+      "properties": {
+        "claim_id": {
+          "title": "Claim Id",
+          "type": "string"
+        },
+        "excluded_points": {
+          "title": "Excluded Points",
+          "type": "integer"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        },
+        "mode": {
+          "enum": [
+            "fixed",
+            "search"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "obligation_id": {
+          "title": "Obligation Id",
+          "type": "string"
+        },
+        "oracle_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Oracle Ids",
+          "type": "array"
+        },
+        "points": {
+          "items": {
+            "$ref": "#/$defs/PlannedPoint"
+          },
+          "title": "Points",
+          "type": "array"
+        },
+        "required": {
+          "title": "Required",
+          "type": "boolean"
+        },
+        "seed": {
+          "title": "Seed",
+          "type": "integer"
+        },
+        "strategy": {
+          "title": "Strategy",
+          "type": "string"
+        },
+        "tolerance": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Tolerance"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "validator_id": {
+          "title": "Validator Id",
+          "type": "string"
+        },
+        "validator_version": {
+          "title": "Validator Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "obligation_id",
+        "claim_id",
+        "kind",
+        "mode",
+        "required",
+        "validator_id",
+        "validator_version",
+        "oracle_ids",
+        "tolerance",
+        "points",
+        "excluded_points",
+        "seed",
+        "strategy"
+      ],
+      "title": "PlannedCheck",
+      "type": "object"
+    },
+    "PlannedObligation": {
+      "additionalProperties": false,
+      "properties": {
+        "claim_id": {
+          "title": "Claim Id",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "implicit": {
+          "title": "Implicit",
+          "type": "boolean"
+        },
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        },
+        "required": {
+          "title": "Required",
+          "type": "boolean"
+        },
+        "statement": {
+          "title": "Statement",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "claim_id",
+        "kind",
+        "required",
+        "implicit",
+        "statement"
+      ],
+      "title": "PlannedObligation",
+      "type": "object"
+    },
+    "PlannedPoint": {
+      "additionalProperties": false,
+      "description": "An input point that Pass B must evaluate.",
+      "properties": {
+        "initial": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "Initial",
+          "type": "object"
+        },
+        "origin": {
+          "enum": [
+            "nominal",
+            "explicit",
+            "boundary",
+            "quasi_random"
+          ],
+          "title": "Origin",
+          "type": "string"
+        },
+        "parameters": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "Parameters",
+          "type": "object"
+        }
+      },
+      "required": [
+        "origin",
+        "parameters",
+        "initial"
+      ],
+      "title": "PlannedPoint",
+      "type": "object"
+    },
+    "PlannerIdentity": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "const": "veriphys.planning",
+          "title": "Name",
+          "type": "string"
+        },
+        "source_digest": {
+          "title": "Source Digest",
+          "type": "string"
+        },
+        "version": {
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "version",
+        "source_digest"
+      ],
+      "title": "PlannerIdentity",
+      "type": "object"
+    },
+    "RegistryEntry": {
+      "additionalProperties": false,
+      "properties": {
+        "digest": {
+          "title": "Digest",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "version": {
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "digest"
+      ],
+      "title": "RegistryEntry",
+      "type": "object"
+    },
+    "RunnerPolicy": {
+      "additionalProperties": false,
+      "properties": {
+        "backend": {
+          "const": "docker",
+          "title": "Backend",
+          "type": "string"
+        },
+        "batch_seconds": {
+          "exclusiveMinimum": 0,
+          "maximum": 900,
+          "title": "Batch Seconds",
+          "type": "number"
+        },
+        "case_seconds": {
+          "exclusiveMinimum": 0,
+          "maximum": 300,
+          "title": "Case Seconds",
+          "type": "number"
+        },
+        "cpu_limit": {
+          "exclusiveMinimum": 0,
+          "maximum": 8,
+          "title": "Cpu Limit",
+          "type": "number"
+        },
+        "max_output_mb": {
+          "maximum": 256,
+          "minimum": 1,
+          "title": "Max Output Mb",
+          "type": "integer"
+        },
+        "memory_limit_mb": {
+          "maximum": 8192,
+          "minimum": 64,
+          "title": "Memory Limit Mb",
+          "type": "integer"
+        },
+        "network": {
+          "const": "disabled",
+          "title": "Network",
+          "type": "string"
+        }
+      },
+      "required": [
+        "backend",
+        "network",
+        "cpu_limit",
+        "memory_limit_mb",
+        "batch_seconds",
+        "case_seconds",
+        "max_output_mb"
+      ],
+      "title": "RunnerPolicy",
+      "type": "object"
+    },
+    "Search": {
+      "additionalProperties": false,
+      "properties": {
+        "cases_per_round": {
+          "maximum": 64,
+          "minimum": 1,
+          "title": "Cases Per Round",
+          "type": "integer"
+        },
+        "enabled": {
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "required": {
+          "title": "Required",
+          "type": "boolean"
+        },
+        "rounds": {
+          "maximum": 10,
+          "minimum": 1,
+          "title": "Rounds",
+          "type": "integer"
+        },
+        "shrink_iterations": {
+          "maximum": 20,
+          "minimum": 0,
+          "title": "Shrink Iterations",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "enabled",
+        "required",
+        "rounds",
+        "cases_per_round",
+        "shrink_iterations"
+      ],
+      "title": "Search",
+      "type": "object"
+    },
+    "Tolerance": {
+      "additionalProperties": false,
+      "description": "``error <= absolute + relative * norm(reference)``, per component, in declared units.",
+      "properties": {
+        "absolute": {
+          "minimum": 0,
+          "title": "Absolute",
+          "type": "number"
+        },
+        "norm": {
+          "enum": [
+            "max",
+            "rms"
+          ],
+          "title": "Norm",
+          "type": "string"
+        },
+        "rationale": {
+          "maxLength": 4000,
+          "minLength": 1,
+          "title": "Rationale",
+          "type": "string"
+        },
+        "relative": {
+          "minimum": 0,
+          "title": "Relative",
+          "type": "number"
+        }
+      },
+      "required": [
+        "absolute",
+        "relative",
+        "norm",
+        "rationale"
+      ],
+      "title": "Tolerance",
+      "type": "object"
+    }
+  },
+  "$id": "https://github.com/hayagrivai-labs/veriphys/schemas/plan/1.0",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Immutable output of Pass A. ``created_at`` is metadata and is not part of the digest.",
+  "properties": {
+    "budgets": {
+      "$ref": "#/$defs/Budgets"
+    },
+    "candidate_blind": {
+      "const": true,
+      "title": "Candidate Blind",
+      "type": "boolean"
+    },
+    "candidate_blind_statement": {
+      "title": "Candidate Blind Statement",
+      "type": "string"
+    },
+    "checks": {
+      "items": {
+        "$ref": "#/$defs/PlannedCheck"
+      },
+      "minItems": 1,
+      "title": "Checks",
+      "type": "array"
+    },
+    "contract_digest": {
+      "title": "Contract Digest",
+      "type": "string"
+    },
+    "contract_id": {
+      "title": "Contract Id",
+      "type": "string"
+    },
+    "contract_version": {
+      "title": "Contract Version",
+      "type": "string"
+    },
+    "created_at": {
+      "title": "Created At",
+      "type": "string"
+    },
+    "obligations": {
+      "items": {
+        "$ref": "#/$defs/PlannedObligation"
+      },
+      "minItems": 1,
+      "title": "Obligations",
+      "type": "array"
+    },
+    "oracles": {
+      "items": {
+        "$ref": "#/$defs/RegistryEntry"
+      },
+      "title": "Oracles",
+      "type": "array"
+    },
+    "plan_digest": {
+      "title": "Plan Digest",
+      "type": "string"
+    },
+    "planner": {
+      "$ref": "#/$defs/PlannerIdentity"
+    },
+    "random_seed": {
+      "title": "Random Seed",
+      "type": "integer"
+    },
+    "runner": {
+      "$ref": "#/$defs/RunnerPolicy"
+    },
+    "schema": {
+      "const": "veriphys.frozen_plan",
+      "title": "Schema",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "search": {
+      "$ref": "#/$defs/Search"
+    },
+    "validators": {
+      "items": {
+        "$ref": "#/$defs/RegistryEntry"
+      },
+      "title": "Validators",
+      "type": "array"
+    }
+  },
+  "required": [
+    "schema",
+    "schema_version",
+    "contract_id",
+    "contract_version",
+    "contract_digest",
+    "candidate_blind",
+    "candidate_blind_statement",
+    "planner",
+    "validators",
+    "oracles",
+    "random_seed",
+    "obligations",
+    "checks",
+    "search",
+    "budgets",
+    "runner",
+    "created_at",
+    "plan_digest"
+  ],
+  "title": "FrozenPlan",
+  "type": "object"
+}

@@ -1,0 +1,1906 @@
+{
+  "$defs": {
+    "Applicability": {
+      "additionalProperties": false,
+      "properties": {
+        "assumptions": {
+          "items": {
+            "pattern": "^[A-Za-z][A-Za-z0-9_.\\-]{0,127}$",
+            "type": "string"
+          },
+          "title": "Assumptions",
+          "type": "array"
+        },
+        "conditions": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Condition"
+          },
+          "title": "Conditions",
+          "type": "array"
+        },
+        "scope": {
+          "maxLength": 4000,
+          "minLength": 1,
+          "title": "Scope",
+          "type": "string"
+        }
+      },
+      "required": [
+        "assumptions",
+        "scope"
+      ],
+      "title": "Applicability",
+      "type": "object"
+    },
+    "Assumption": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_.\\-]{0,127}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "review": {
+          "$ref": "#/$defs/Review"
+        },
+        "statement": {
+          "maxLength": 4000,
+          "minLength": 1,
+          "title": "Statement",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "statement",
+        "review"
+      ],
+      "title": "Assumption",
+      "type": "object"
+    },
+    "BoundaryCondition": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "boundary_condition",
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "BoundaryCondition",
+      "type": "object"
+    },
+    "Bounds": {
+      "additionalProperties": false,
+      "properties": {
+        "gt": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Gt"
+        },
+        "gte": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Gte"
+        },
+        "lt": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lt"
+        },
+        "lte": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lte"
+        }
+      },
+      "title": "Bounds",
+      "type": "object"
+    },
+    "Budgets": {
+      "additionalProperties": false,
+      "description": "Contract budgets. System hard caps may be stricter.",
+      "properties": {
+        "max_cases": {
+          "maximum": 5000,
+          "minimum": 1,
+          "title": "Max Cases",
+          "type": "integer"
+        },
+        "max_mutants": {
+          "maximum": 200,
+          "minimum": 0,
+          "title": "Max Mutants",
+          "type": "integer"
+        },
+        "max_seconds": {
+          "exclusiveMinimum": 0,
+          "maximum": 3600,
+          "title": "Max Seconds",
+          "type": "number"
+        }
+      },
+      "required": [
+        "max_cases",
+        "max_mutants",
+        "max_seconds"
+      ],
+      "title": "Budgets",
+      "type": "object"
+    },
+    "BuiltinOracle": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_.\\-]{0,127}$",
+          "title": "Name",
+          "type": "string"
+        },
+        "type": {
+          "const": "builtin",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "name"
+      ],
+      "title": "BuiltinOracle",
+      "type": "object"
+    },
+    "Candidate": {
+      "additionalProperties": false,
+      "description": "Interface only. The candidate's location is never part of a contract.",
+      "properties": {
+        "adapter": {
+          "enum": [
+            "veriphys.adapter.ode.v1",
+            "veriphys.adapter.pde1d.v1"
+          ],
+          "title": "Adapter",
+          "type": "string"
+        },
+        "callable": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_]{0,31}$",
+          "title": "Callable",
+          "type": "string"
+        },
+        "config": {
+          "default": {},
+          "patternProperties": {
+            "^[A-Za-z][A-Za-z0-9_.\\-]{0,127}$": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "title": "Config",
+          "type": "object"
+        },
+        "output_units": {
+          "patternProperties": {
+            "^[A-Za-z][A-Za-z0-9_]{0,31}$": {
+              "maxLength": 80,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "title": "Output Units",
+          "type": "object"
+        }
+      },
+      "required": [
+        "adapter",
+        "callable",
+        "output_units"
+      ],
+      "title": "Candidate",
+      "type": "object"
+    },
+    "Claim": {
+      "additionalProperties": false,
+      "properties": {
+        "applicability": {
+          "$ref": "#/$defs/Applicability"
+        },
+        "id": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_.\\-]{0,127}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "predicate": {
+          "discriminator": {
+            "mapping": {
+              "boundary_condition": "#/$defs/BoundaryCondition",
+              "convergence_order": "#/$defs/ConvergenceOrder",
+              "differential_agreement": "#/$defs/DifferentialAgreement",
+              "dimensional_consistency": "#/$defs/DimensionalConsistency",
+              "initial_condition": "#/$defs/InitialCondition",
+              "invariant": "#/$defs/Invariant",
+              "metamorphic_relation": "#/$defs/MetamorphicRelation",
+              "parameter_sensitivity": "#/$defs/ParameterSensitivity",
+              "reference_agreement": "#/$defs/ReferenceAgreement",
+              "residual_bound": "#/$defs/ResidualBound",
+              "stability_or_domain": "#/$defs/StabilityOrDomain"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/ReferenceAgreement"
+            },
+            {
+              "$ref": "#/$defs/DifferentialAgreement"
+            },
+            {
+              "$ref": "#/$defs/Invariant"
+            },
+            {
+              "$ref": "#/$defs/DimensionalConsistency"
+            },
+            {
+              "$ref": "#/$defs/InitialCondition"
+            },
+            {
+              "$ref": "#/$defs/BoundaryCondition"
+            },
+            {
+              "$ref": "#/$defs/ResidualBound"
+            },
+            {
+              "$ref": "#/$defs/ConvergenceOrder"
+            },
+            {
+              "$ref": "#/$defs/MetamorphicRelation"
+            },
+            {
+              "$ref": "#/$defs/StabilityOrDomain"
+            },
+            {
+              "$ref": "#/$defs/ParameterSensitivity"
+            }
+          ],
+          "title": "Predicate"
+        },
+        "required": {
+          "title": "Required",
+          "type": "boolean"
+        },
+        "statement": {
+          "maxLength": 4000,
+          "minLength": 1,
+          "title": "Statement",
+          "type": "string"
+        },
+        "target": {
+          "enum": [
+            "code_verification",
+            "solution_verification",
+            "specification"
+          ],
+          "title": "Target",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "statement",
+        "required",
+        "target",
+        "applicability",
+        "predicate"
+      ],
+      "title": "Claim",
+      "type": "object"
+    },
+    "Condition": {
+      "additionalProperties": false,
+      "description": "Restricts a claim to part of the declared domain.",
+      "properties": {
+        "bound": {
+          "$ref": "#/$defs/Bounds"
+        },
+        "parameter": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_]{0,31}$",
+          "title": "Parameter",
+          "type": "string"
+        }
+      },
+      "required": [
+        "parameter",
+        "bound"
+      ],
+      "title": "Condition",
+      "type": "object"
+    },
+    "ConvergenceOrder": {
+      "additionalProperties": false,
+      "description": "``levels`` are step sizes (ODE, passed as ``config[step_key]``) or node counts (PDE).",
+      "properties": {
+        "expected": {
+          "title": "Expected",
+          "type": "number"
+        },
+        "kind": {
+          "const": "convergence_order",
+          "title": "Kind",
+          "type": "string"
+        },
+        "levels": {
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 8,
+          "minItems": 3,
+          "title": "Levels",
+          "type": "array"
+        },
+        "maximum": {
+          "title": "Maximum",
+          "type": "number"
+        },
+        "minimum": {
+          "title": "Minimum",
+          "type": "number"
+        },
+        "oracle": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_.\\-]{0,127}$",
+          "title": "Oracle",
+          "type": "string"
+        },
+        "step_key": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z][A-Za-z0-9_.\\-]{0,127}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Step Key"
+        }
+      },
+      "required": [
+        "kind",
+        "oracle",
+        "levels",
+        "expected",
+        "minimum",
+        "maximum"
+      ],
+      "title": "ConvergenceOrder",
+      "type": "object"
+    },
+    "DifferentialAgreement": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "differential_agreement",
+          "title": "Kind",
+          "type": "string"
+        },
+        "oracle": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_.\\-]{0,127}$",
+          "title": "Oracle",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "oracle"
+      ],
+      "title": "DifferentialAgreement",
+      "type": "object"
+    },
+    "DimensionalConsistency": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "dimensional_consistency",
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "DimensionalConsistency",
+      "type": "object"
+    },
+    "Equation": {
+      "additionalProperties": false,
+      "description": "Human-readable statement of the model; the machine-readable form is separate.",
+      "properties": {
+        "display": {
+          "maxLength": 4000,
+          "minLength": 1,
+          "title": "Display",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_.\\-]{0,127}$",
+          "title": "Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "display"
+      ],
+      "title": "Equation",
+      "type": "object"
+    },
+    "ExplicitCase": {
+      "additionalProperties": false,
+      "description": "A point the author wants tested, e.g. a regime change. Omitted inputs are nominal.",
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_.\\-]{0,127}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "initial": {
+          "default": {},
+          "patternProperties": {
+            "^[A-Za-z][A-Za-z0-9_]{0,31}$": {
+              "type": "number"
+            }
+          },
+          "title": "Initial",
+          "type": "object"
+        },
+        "parameters": {
+          "default": {},
+          "patternProperties": {
+            "^[A-Za-z][A-Za-z0-9_]{0,31}$": {
+              "type": "number"
+            }
+          },
+          "title": "Parameters",
+          "type": "object"
+        },
+        "reason": {
+          "maxLength": 4000,
+          "minLength": 1,
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "reason"
+      ],
+      "title": "ExplicitCase",
+      "type": "object"
+    },
+    "ExpressionOracle": {
+      "additionalProperties": false,
+      "properties": {
+        "expressions": {
+          "minProperties": 1,
+          "patternProperties": {
+            "^[A-Za-z][A-Za-z0-9_]{0,31}$": {
+              "maxLength": 2000,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "title": "Expressions",
+          "type": "object"
+        },
+        "type": {
+          "const": "expression",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "expressions"
+      ],
+      "title": "ExpressionOracle",
+      "type": "object"
+    },
+    "InitialCondition": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "initial_condition",
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "InitialCondition",
+      "type": "object"
+    },
+    "InitialValue": {
+      "additionalProperties": false,
+      "description": "Initial value of one ODE state variable.",
+      "properties": {
+        "nominal": {
+          "title": "Nominal",
+          "type": "number"
+        },
+        "range": {
+          "$ref": "#/$defs/Range"
+        },
+        "state": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_]{0,31}$",
+          "title": "State",
+          "type": "string"
+        },
+        "symbol": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_]{0,31}$",
+          "title": "Symbol",
+          "type": "string"
+        }
+      },
+      "required": [
+        "state",
+        "symbol",
+        "nominal",
+        "range"
+      ],
+      "title": "InitialValue",
+      "type": "object"
+    },
+    "Invariant": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "invariant",
+          "title": "Kind",
+          "type": "string"
+        },
+        "quantity": {
+          "maxLength": 2000,
+          "minLength": 1,
+          "title": "Quantity",
+          "type": "string"
+        },
+        "relation": {
+          "enum": [
+            "constant",
+            "nonincreasing",
+            "nondecreasing"
+          ],
+          "title": "Relation",
+          "type": "string"
+        },
+        "unit": {
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Unit",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "quantity",
+        "unit",
+        "relation"
+      ],
+      "title": "Invariant",
+      "type": "object"
+    },
+    "Metadata": {
+      "additionalProperties": false,
+      "properties": {
+        "authors": {
+          "items": {
+            "maxLength": 4000,
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Authors",
+          "type": "array"
+        },
+        "description": {
+          "maxLength": 4000,
+          "minLength": 1,
+          "title": "Description",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_.\\-]{0,127}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "review": {
+          "$ref": "#/$defs/Review"
+        },
+        "tags": {
+          "default": [],
+          "items": {
+            "pattern": "^[A-Za-z][A-Za-z0-9_.\\-]{0,127}$",
+            "type": "string"
+          },
+          "title": "Tags",
+          "type": "array"
+        },
+        "title": {
+          "maxLength": 4000,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
+        "version": {
+          "pattern": "^\\d+\\.\\d+\\.\\d+(?:[-+][0-9A-Za-z.\\-]+)?$",
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "version",
+        "authors",
+        "description",
+        "review"
+      ],
+      "title": "Metadata",
+      "type": "object"
+    },
+    "MetamorphicRelation": {
+      "additionalProperties": false,
+      "description": "Transform the inputs; the output must transform as ``expected`` says.\n\nIn ``expected`` each state symbol denotes the untransformed output.",
+      "properties": {
+        "constants": {
+          "minProperties": 1,
+          "patternProperties": {
+            "^[A-Za-z][A-Za-z0-9_]{0,31}$": {
+              "type": "number"
+            }
+          },
+          "title": "Constants",
+          "type": "object"
+        },
+        "expected": {
+          "minProperties": 1,
+          "patternProperties": {
+            "^[A-Za-z][A-Za-z0-9_]{0,31}$": {
+              "maxLength": 2000,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "title": "Expected",
+          "type": "object"
+        },
+        "initial_conditions": {
+          "default": {},
+          "patternProperties": {
+            "^[A-Za-z][A-Za-z0-9_]{0,31}$": {
+              "maxLength": 2000,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "title": "Initial Conditions",
+          "type": "object"
+        },
+        "kind": {
+          "const": "metamorphic_relation",
+          "title": "Kind",
+          "type": "string"
+        },
+        "parameters": {
+          "default": {},
+          "patternProperties": {
+            "^[A-Za-z][A-Za-z0-9_]{0,31}$": {
+              "maxLength": 2000,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "title": "Parameters",
+          "type": "object"
+        }
+      },
+      "required": [
+        "kind",
+        "constants",
+        "expected"
+      ],
+      "title": "MetamorphicRelation",
+      "type": "object"
+    },
+    "ObligationSpec": {
+      "additionalProperties": false,
+      "description": "Optional explicit obligation; otherwise one is compiled from each claim.",
+      "properties": {
+        "claim_id": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_.\\-]{0,127}$",
+          "title": "Claim Id",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_.\\-]{0,127}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "required": {
+          "title": "Required",
+          "type": "boolean"
+        },
+        "tolerance": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z][A-Za-z0-9_.\\-]{0,127}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tolerance"
+        }
+      },
+      "required": [
+        "id",
+        "claim_id",
+        "required"
+      ],
+      "title": "ObligationSpec",
+      "type": "object"
+    },
+    "OdeGrid": {
+      "additionalProperties": false,
+      "properties": {
+        "samples": {
+          "maximum": 20001,
+          "minimum": 5,
+          "title": "Samples",
+          "type": "integer"
+        },
+        "start": {
+          "title": "Start",
+          "type": "number"
+        },
+        "stop": {
+          "title": "Stop",
+          "type": "number"
+        }
+      },
+      "required": [
+        "start",
+        "stop",
+        "samples"
+      ],
+      "title": "OdeGrid",
+      "type": "object"
+    },
+    "OdeProblem": {
+      "additionalProperties": false,
+      "description": "First-order system ``d(state)/d(independent) = derivative expression``.",
+      "properties": {
+        "assumptions": {
+          "items": {
+            "$ref": "#/$defs/Assumption"
+          },
+          "minItems": 1,
+          "title": "Assumptions",
+          "type": "array"
+        },
+        "derivatives": {
+          "minProperties": 1,
+          "patternProperties": {
+            "^[A-Za-z][A-Za-z0-9_]{0,31}$": {
+              "maxLength": 2000,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "title": "Derivatives",
+          "type": "object"
+        },
+        "domain": {
+          "const": "ode",
+          "title": "Domain",
+          "type": "string"
+        },
+        "equations": {
+          "items": {
+            "$ref": "#/$defs/Equation"
+          },
+          "minItems": 1,
+          "title": "Equations",
+          "type": "array"
+        },
+        "exclusions": {
+          "default": [],
+          "items": {
+            "maxLength": 4000,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Exclusions",
+          "type": "array"
+        },
+        "grid": {
+          "$ref": "#/$defs/OdeGrid"
+        },
+        "initial_conditions": {
+          "items": {
+            "$ref": "#/$defs/InitialValue"
+          },
+          "minItems": 1,
+          "title": "Initial Conditions",
+          "type": "array"
+        },
+        "parameters": {
+          "items": {
+            "$ref": "#/$defs/Parameter"
+          },
+          "maxItems": 16,
+          "title": "Parameters",
+          "type": "array"
+        },
+        "variables": {
+          "items": {
+            "$ref": "#/$defs/Variable"
+          },
+          "maxItems": 16,
+          "minItems": 2,
+          "title": "Variables",
+          "type": "array"
+        }
+      },
+      "required": [
+        "variables",
+        "parameters",
+        "equations",
+        "assumptions",
+        "domain",
+        "derivatives",
+        "initial_conditions",
+        "grid"
+      ],
+      "title": "OdeProblem",
+      "type": "object"
+    },
+    "Oracle": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "maxLength": 4000,
+          "minLength": 1,
+          "title": "Description",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_.\\-]{0,127}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "implementation": {
+          "discriminator": {
+            "mapping": {
+              "builtin": "#/$defs/BuiltinOracle",
+              "expression": "#/$defs/ExpressionOracle"
+            },
+            "propertyName": "type"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/ExpressionOracle"
+            },
+            {
+              "$ref": "#/$defs/BuiltinOracle"
+            }
+          ],
+          "title": "Implementation"
+        },
+        "kind": {
+          "enum": [
+            "analytical",
+            "manufactured",
+            "numerical"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "provenance": {
+          "$ref": "#/$defs/Provenance"
+        },
+        "version": {
+          "pattern": "^\\d+\\.\\d+\\.\\d+(?:[-+][0-9A-Za-z.\\-]+)?$",
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "kind",
+        "description",
+        "implementation",
+        "provenance"
+      ],
+      "title": "Oracle",
+      "type": "object"
+    },
+    "OracleRelationship": {
+      "additionalProperties": false,
+      "description": "An author's assertion about two oracles. It is checked against recorded provenance.",
+      "properties": {
+        "asserted": {
+          "enum": [
+            "INDEPENDENT_EVIDENCE_ROUTE",
+            "PARTIALLY_DEPENDENT",
+            "DEPENDENT",
+            "UNKNOWN"
+          ],
+          "title": "Asserted",
+          "type": "string"
+        },
+        "between": {
+          "items": {
+            "pattern": "^[A-Za-z][A-Za-z0-9_.\\-]{0,127}$",
+            "type": "string"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "title": "Between",
+          "type": "array"
+        },
+        "justification": {
+          "maxLength": 4000,
+          "minLength": 1,
+          "title": "Justification",
+          "type": "string"
+        }
+      },
+      "required": [
+        "between",
+        "asserted",
+        "justification"
+      ],
+      "title": "OracleRelationship",
+      "type": "object"
+    },
+    "Parameter": {
+      "additionalProperties": false,
+      "description": "``name`` is the key given to the candidate; ``symbol`` is used in expressions.",
+      "properties": {
+        "constraint": {
+          "$ref": "#/$defs/Bounds"
+        },
+        "description": {
+          "maxLength": 4000,
+          "minLength": 1,
+          "title": "Description",
+          "type": "string"
+        },
+        "name": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_]{0,31}$",
+          "title": "Name",
+          "type": "string"
+        },
+        "nominal": {
+          "title": "Nominal",
+          "type": "number"
+        },
+        "range": {
+          "$ref": "#/$defs/Range"
+        },
+        "symbol": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_]{0,31}$",
+          "title": "Symbol",
+          "type": "string"
+        },
+        "unit": {
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Unit",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "symbol",
+        "unit",
+        "nominal",
+        "constraint",
+        "range",
+        "description"
+      ],
+      "title": "Parameter",
+      "type": "object"
+    },
+    "ParameterSensitivity": {
+      "additionalProperties": false,
+      "description": "The response to a relative perturbation of each parameter must match the oracle's.",
+      "properties": {
+        "kind": {
+          "const": "parameter_sensitivity",
+          "title": "Kind",
+          "type": "string"
+        },
+        "oracle": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_.\\-]{0,127}$",
+          "title": "Oracle",
+          "type": "string"
+        },
+        "relative_step": {
+          "exclusiveMinimum": 0,
+          "maximum": 0.2,
+          "title": "Relative Step",
+          "type": "number"
+        }
+      },
+      "required": [
+        "kind",
+        "oracle",
+        "relative_step"
+      ],
+      "title": "ParameterSensitivity",
+      "type": "object"
+    },
+    "PdeGrid": {
+      "additionalProperties": false,
+      "properties": {
+        "diffusion_number": {
+          "exclusiveMinimum": 0,
+          "maximum": 0.5,
+          "title": "Diffusion Number",
+          "type": "number"
+        },
+        "nodes": {
+          "maximum": 401,
+          "minimum": 5,
+          "title": "Nodes",
+          "type": "integer"
+        },
+        "stop": {
+          "exclusiveMinimum": 0,
+          "title": "Stop",
+          "type": "number"
+        }
+      },
+      "required": [
+        "stop",
+        "nodes",
+        "diffusion_number"
+      ],
+      "title": "PdeGrid",
+      "type": "object"
+    },
+    "PdeProblem": {
+      "additionalProperties": false,
+      "description": "``u_t = diffusivity * u_xx + source`` on ``0 <= x <= length`` with Dirichlet data.",
+      "properties": {
+        "assumptions": {
+          "items": {
+            "$ref": "#/$defs/Assumption"
+          },
+          "minItems": 1,
+          "title": "Assumptions",
+          "type": "array"
+        },
+        "boundary_left": {
+          "maxLength": 2000,
+          "minLength": 1,
+          "title": "Boundary Left",
+          "type": "string"
+        },
+        "boundary_right": {
+          "maxLength": 2000,
+          "minLength": 1,
+          "title": "Boundary Right",
+          "type": "string"
+        },
+        "diffusivity": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_]{0,31}$",
+          "title": "Diffusivity",
+          "type": "string"
+        },
+        "domain": {
+          "const": "pde",
+          "title": "Domain",
+          "type": "string"
+        },
+        "equations": {
+          "items": {
+            "$ref": "#/$defs/Equation"
+          },
+          "minItems": 1,
+          "title": "Equations",
+          "type": "array"
+        },
+        "exclusions": {
+          "default": [],
+          "items": {
+            "maxLength": 4000,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Exclusions",
+          "type": "array"
+        },
+        "field": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_]{0,31}$",
+          "title": "Field",
+          "type": "string"
+        },
+        "form": {
+          "const": "diffusion_1d",
+          "title": "Form",
+          "type": "string"
+        },
+        "grid": {
+          "$ref": "#/$defs/PdeGrid"
+        },
+        "initial": {
+          "maxLength": 2000,
+          "minLength": 1,
+          "title": "Initial",
+          "type": "string"
+        },
+        "length": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_]{0,31}$",
+          "title": "Length",
+          "type": "string"
+        },
+        "parameters": {
+          "items": {
+            "$ref": "#/$defs/Parameter"
+          },
+          "maxItems": 16,
+          "title": "Parameters",
+          "type": "array"
+        },
+        "source": {
+          "maxLength": 2000,
+          "minLength": 1,
+          "title": "Source",
+          "type": "string"
+        },
+        "space": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_]{0,31}$",
+          "title": "Space",
+          "type": "string"
+        },
+        "time": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_]{0,31}$",
+          "title": "Time",
+          "type": "string"
+        },
+        "variables": {
+          "items": {
+            "$ref": "#/$defs/Variable"
+          },
+          "maxItems": 16,
+          "minItems": 2,
+          "title": "Variables",
+          "type": "array"
+        }
+      },
+      "required": [
+        "variables",
+        "parameters",
+        "equations",
+        "assumptions",
+        "domain",
+        "form",
+        "space",
+        "time",
+        "field",
+        "diffusivity",
+        "length",
+        "source",
+        "initial",
+        "boundary_left",
+        "boundary_right",
+        "grid"
+      ],
+      "title": "PdeProblem",
+      "type": "object"
+    },
+    "Provenance": {
+      "additionalProperties": false,
+      "description": "Where an oracle comes from.\n\nFor each dimension, ``null`` means *not known*, and an empty list means *none, as stated*.",
+      "properties": {
+        "conditions": {
+          "anyOf": [
+            {
+              "items": {
+                "maxLength": 4000,
+                "minLength": 1,
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Conditions"
+        },
+        "datasets": {
+          "anyOf": [
+            {
+              "items": {
+                "maxLength": 4000,
+                "minLength": 1,
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Datasets"
+        },
+        "derivation_reference": {
+          "anyOf": [
+            {
+              "maxLength": 4000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Derivation Reference"
+        },
+        "derived_from": {
+          "default": [],
+          "items": {
+            "pattern": "^[A-Za-z][A-Za-z0-9_.\\-]{0,127}$",
+            "type": "string"
+          },
+          "title": "Derived From",
+          "type": "array"
+        },
+        "discretisation": {
+          "anyOf": [
+            {
+              "items": {
+                "maxLength": 4000,
+                "minLength": 1,
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Discretisation"
+        },
+        "equations": {
+          "anyOf": [
+            {
+              "items": {
+                "maxLength": 4000,
+                "minLength": 1,
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Equations"
+        },
+        "implementation": {
+          "anyOf": [
+            {
+              "items": {
+                "maxLength": 4000,
+                "minLength": 1,
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Implementation"
+        },
+        "libraries": {
+          "anyOf": [
+            {
+              "items": {
+                "maxLength": 4000,
+                "minLength": 1,
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Libraries"
+        },
+        "parameters": {
+          "anyOf": [
+            {
+              "items": {
+                "maxLength": 4000,
+                "minLength": 1,
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Parameters"
+        },
+        "reimplementation_of": {
+          "default": [],
+          "items": {
+            "pattern": "^[A-Za-z][A-Za-z0-9_.\\-]{0,127}$",
+            "type": "string"
+          },
+          "title": "Reimplementation Of",
+          "type": "array"
+        },
+        "review": {
+          "$ref": "#/$defs/Review"
+        },
+        "tolerances": {
+          "anyOf": [
+            {
+              "items": {
+                "maxLength": 4000,
+                "minLength": 1,
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tolerances"
+        }
+      },
+      "required": [
+        "review"
+      ],
+      "title": "Provenance",
+      "type": "object"
+    },
+    "Range": {
+      "additionalProperties": false,
+      "properties": {
+        "max": {
+          "title": "Max",
+          "type": "number"
+        },
+        "min": {
+          "title": "Min",
+          "type": "number"
+        }
+      },
+      "required": [
+        "min",
+        "max"
+      ],
+      "title": "Range",
+      "type": "object"
+    },
+    "ReferenceAgreement": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "reference_agreement",
+          "title": "Kind",
+          "type": "string"
+        },
+        "oracle": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_.\\-]{0,127}$",
+          "title": "Oracle",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "oracle"
+      ],
+      "title": "ReferenceAgreement",
+      "type": "object"
+    },
+    "ResidualBound": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "residual_bound",
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "ResidualBound",
+      "type": "object"
+    },
+    "Review": {
+      "additionalProperties": false,
+      "description": "Human review state. It is separate from any technical independence analysis.",
+      "properties": {
+        "reference": {
+          "anyOf": [
+            {
+              "maxLength": 4000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reference"
+        },
+        "reviewers": {
+          "default": [],
+          "items": {
+            "maxLength": 4000,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Reviewers",
+          "type": "array"
+        },
+        "status": {
+          "enum": [
+            "NOT_REVIEWED",
+            "REVIEWED"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "title": "Review",
+      "type": "object"
+    },
+    "RunnerPolicy": {
+      "additionalProperties": false,
+      "properties": {
+        "backend": {
+          "const": "docker",
+          "title": "Backend",
+          "type": "string"
+        },
+        "batch_seconds": {
+          "exclusiveMinimum": 0,
+          "maximum": 900,
+          "title": "Batch Seconds",
+          "type": "number"
+        },
+        "case_seconds": {
+          "exclusiveMinimum": 0,
+          "maximum": 300,
+          "title": "Case Seconds",
+          "type": "number"
+        },
+        "cpu_limit": {
+          "exclusiveMinimum": 0,
+          "maximum": 8,
+          "title": "Cpu Limit",
+          "type": "number"
+        },
+        "max_output_mb": {
+          "maximum": 256,
+          "minimum": 1,
+          "title": "Max Output Mb",
+          "type": "integer"
+        },
+        "memory_limit_mb": {
+          "maximum": 8192,
+          "minimum": 64,
+          "title": "Memory Limit Mb",
+          "type": "integer"
+        },
+        "network": {
+          "const": "disabled",
+          "title": "Network",
+          "type": "string"
+        }
+      },
+      "required": [
+        "backend",
+        "network",
+        "cpu_limit",
+        "memory_limit_mb",
+        "batch_seconds",
+        "case_seconds",
+        "max_output_mb"
+      ],
+      "title": "RunnerPolicy",
+      "type": "object"
+    },
+    "Sampling": {
+      "additionalProperties": false,
+      "properties": {
+        "boundary_cases": {
+          "title": "Boundary Cases",
+          "type": "boolean"
+        },
+        "explicit_cases": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ExplicitCase"
+          },
+          "maxItems": 32,
+          "title": "Explicit Cases",
+          "type": "array"
+        },
+        "quasi_random_cases": {
+          "maximum": 256,
+          "minimum": 0,
+          "title": "Quasi Random Cases",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "boundary_cases",
+        "quasi_random_cases"
+      ],
+      "title": "Sampling",
+      "type": "object"
+    },
+    "Search": {
+      "additionalProperties": false,
+      "properties": {
+        "cases_per_round": {
+          "maximum": 64,
+          "minimum": 1,
+          "title": "Cases Per Round",
+          "type": "integer"
+        },
+        "enabled": {
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "required": {
+          "title": "Required",
+          "type": "boolean"
+        },
+        "rounds": {
+          "maximum": 10,
+          "minimum": 1,
+          "title": "Rounds",
+          "type": "integer"
+        },
+        "shrink_iterations": {
+          "maximum": 20,
+          "minimum": 0,
+          "title": "Shrink Iterations",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "enabled",
+        "required",
+        "rounds",
+        "cases_per_round",
+        "shrink_iterations"
+      ],
+      "title": "Search",
+      "type": "object"
+    },
+    "StabilityOrDomain": {
+      "additionalProperties": false,
+      "description": "``abs(state) <= bound`` over the whole sampled interval.",
+      "properties": {
+        "bounds": {
+          "minProperties": 1,
+          "patternProperties": {
+            "^[A-Za-z][A-Za-z0-9_]{0,31}$": {
+              "maxLength": 2000,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "title": "Bounds",
+          "type": "object"
+        },
+        "kind": {
+          "const": "stability_or_domain",
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "bounds"
+      ],
+      "title": "StabilityOrDomain",
+      "type": "object"
+    },
+    "Tolerance": {
+      "additionalProperties": false,
+      "description": "``error <= absolute + relative * norm(reference)``, per component, in declared units.",
+      "properties": {
+        "absolute": {
+          "minimum": 0,
+          "title": "Absolute",
+          "type": "number"
+        },
+        "norm": {
+          "enum": [
+            "max",
+            "rms"
+          ],
+          "title": "Norm",
+          "type": "string"
+        },
+        "rationale": {
+          "maxLength": 4000,
+          "minLength": 1,
+          "title": "Rationale",
+          "type": "string"
+        },
+        "relative": {
+          "minimum": 0,
+          "title": "Relative",
+          "type": "number"
+        }
+      },
+      "required": [
+        "absolute",
+        "relative",
+        "norm",
+        "rationale"
+      ],
+      "title": "Tolerance",
+      "type": "object"
+    },
+    "Variable": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "maxLength": 4000,
+          "minLength": 1,
+          "title": "Description",
+          "type": "string"
+        },
+        "role": {
+          "enum": [
+            "independent",
+            "state"
+          ],
+          "title": "Role",
+          "type": "string"
+        },
+        "symbol": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_]{0,31}$",
+          "title": "Symbol",
+          "type": "string"
+        },
+        "unit": {
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Unit",
+          "type": "string"
+        }
+      },
+      "required": [
+        "symbol",
+        "role",
+        "unit",
+        "description"
+      ],
+      "title": "Variable",
+      "type": "object"
+    },
+    "Verification": {
+      "additionalProperties": false,
+      "properties": {
+        "budgets": {
+          "$ref": "#/$defs/Budgets"
+        },
+        "random_seed": {
+          "maximum": 9223372036854775807,
+          "minimum": 0,
+          "title": "Random Seed",
+          "type": "integer"
+        },
+        "runner": {
+          "$ref": "#/$defs/RunnerPolicy"
+        },
+        "sampling": {
+          "$ref": "#/$defs/Sampling"
+        },
+        "search": {
+          "$ref": "#/$defs/Search"
+        },
+        "tolerances": {
+          "minProperties": 1,
+          "patternProperties": {
+            "^[A-Za-z][A-Za-z0-9_.\\-]{0,127}$": {
+              "$ref": "#/$defs/Tolerance"
+            }
+          },
+          "title": "Tolerances",
+          "type": "object"
+        }
+      },
+      "required": [
+        "random_seed",
+        "tolerances",
+        "sampling",
+        "search",
+        "budgets",
+        "runner"
+      ],
+      "title": "Verification",
+      "type": "object"
+    }
+  },
+  "$id": "https://github.com/hayagrivai-labs/veriphys/schemas/contract/1.0",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Root of a ``veriphys.contract`` document.",
+  "properties": {
+    "candidate": {
+      "$ref": "#/$defs/Candidate"
+    },
+    "claims": {
+      "items": {
+        "$ref": "#/$defs/Claim"
+      },
+      "maxItems": 64,
+      "minItems": 1,
+      "title": "Claims",
+      "type": "array"
+    },
+    "limitations": {
+      "items": {
+        "maxLength": 4000,
+        "minLength": 1,
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Limitations",
+      "type": "array"
+    },
+    "metadata": {
+      "$ref": "#/$defs/Metadata"
+    },
+    "obligations": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/ObligationSpec"
+      },
+      "maxItems": 128,
+      "title": "Obligations",
+      "type": "array"
+    },
+    "oracle_relationships": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/OracleRelationship"
+      },
+      "title": "Oracle Relationships",
+      "type": "array"
+    },
+    "oracles": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Oracle"
+      },
+      "maxItems": 32,
+      "title": "Oracles",
+      "type": "array"
+    },
+    "problem": {
+      "discriminator": {
+        "mapping": {
+          "ode": "#/$defs/OdeProblem",
+          "pde": "#/$defs/PdeProblem"
+        },
+        "propertyName": "domain"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/OdeProblem"
+        },
+        {
+          "$ref": "#/$defs/PdeProblem"
+        }
+      ],
+      "title": "Problem"
+    },
+    "schema": {
+      "const": "veriphys.contract",
+      "title": "Schema",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "verification": {
+      "$ref": "#/$defs/Verification"
+    }
+  },
+  "required": [
+    "schema",
+    "schema_version",
+    "metadata",
+    "problem",
+    "claims",
+    "verification",
+    "candidate",
+    "limitations"
+  ],
+  "title": "VeriPhys scientific contract 1.0",
+  "type": "object"
+}

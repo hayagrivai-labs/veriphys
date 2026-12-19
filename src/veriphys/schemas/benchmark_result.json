@@ -1,0 +1,255 @@
+{
+  "$defs": {
+    "CaseResult": {
+      "additionalProperties": false,
+      "properties": {
+        "contract_digest": {
+          "title": "Contract Digest",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "plan_digest": {
+          "title": "Plan Digest",
+          "type": "string"
+        },
+        "programs": {
+          "items": {
+            "$ref": "#/$defs/ProgramResult"
+          },
+          "title": "Programs",
+          "type": "array"
+        },
+        "qualification": {
+          "title": "Qualification",
+          "type": "string"
+        },
+        "review": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Review",
+          "type": "object"
+        },
+        "version": {
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "review",
+        "contract_digest",
+        "plan_digest",
+        "qualification",
+        "programs"
+      ],
+      "title": "CaseResult",
+      "type": "object"
+    },
+    "ProgramResult": {
+      "additionalProperties": false,
+      "description": "Outcome of one correct program or one seeded defect.",
+      "properties": {
+        "as_expected": {
+          "title": "As Expected",
+          "type": "boolean"
+        },
+        "candidate_digest": {
+          "title": "Candidate Digest",
+          "type": "string"
+        },
+        "defect_class": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Defect Class"
+        },
+        "description": {
+          "title": "Description",
+          "type": "string"
+        },
+        "detected_by": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Detected By",
+          "type": "array"
+        },
+        "detected_by_kinds": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Detected By Kinds",
+          "type": "array"
+        },
+        "evidence": {
+          "title": "Evidence",
+          "type": "string"
+        },
+        "expected": {
+          "title": "Expected",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "largest_error_to_limit": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Largest Error To Limit"
+        },
+        "outcome": {
+          "title": "Outcome",
+          "type": "string"
+        },
+        "role": {
+          "enum": [
+            "correct",
+            "mutant"
+          ],
+          "title": "Role",
+          "type": "string"
+        },
+        "seconds": {
+          "title": "Seconds",
+          "type": "number"
+        },
+        "stage": {
+          "title": "Stage",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "role",
+        "defect_class",
+        "description",
+        "candidate_digest",
+        "expected",
+        "outcome",
+        "as_expected",
+        "detected_by",
+        "detected_by_kinds",
+        "stage",
+        "evidence",
+        "largest_error_to_limit",
+        "seconds"
+      ],
+      "title": "ProgramResult",
+      "type": "object"
+    }
+  },
+  "$id": "https://github.com/hayagrivai-labs/veriphys/schemas/benchmark_result/1.0",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Machine-readable benchmark result. Counts always come with their denominators.",
+  "properties": {
+    "all_as_expected": {
+      "title": "All As Expected",
+      "type": "boolean"
+    },
+    "cases": {
+      "items": {
+        "$ref": "#/$defs/CaseResult"
+      },
+      "title": "Cases",
+      "type": "array"
+    },
+    "created_at": {
+      "title": "Created At",
+      "type": "string"
+    },
+    "environment": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "title": "Environment",
+      "type": "object"
+    },
+    "jobs": {
+      "title": "Jobs",
+      "type": "integer"
+    },
+    "limitations": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Limitations",
+      "type": "array"
+    },
+    "metrics": {
+      "additionalProperties": true,
+      "title": "Metrics",
+      "type": "object"
+    },
+    "product_version": {
+      "title": "Product Version",
+      "type": "string"
+    },
+    "runner": {
+      "title": "Runner",
+      "type": "string"
+    },
+    "runner_note": {
+      "title": "Runner Note",
+      "type": "string"
+    },
+    "schema": {
+      "const": "veriphys.benchmark_result",
+      "title": "Schema",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "suite": {
+      "title": "Suite",
+      "type": "string"
+    },
+    "suite_version": {
+      "title": "Suite Version",
+      "type": "string"
+    },
+    "verifier_digest": {
+      "title": "Verifier Digest",
+      "type": "string"
+    }
+  },
+  "required": [
+    "schema",
+    "schema_version",
+    "product_version",
+    "verifier_digest",
+    "suite",
+    "suite_version",
+    "created_at",
+    "runner",
+    "runner_note",
+    "environment",
+    "jobs",
+    "cases",
+    "metrics",
+    "all_as_expected",
+    "limitations"
+  ],
+  "title": "SuiteResult",
+  "type": "object"
+}

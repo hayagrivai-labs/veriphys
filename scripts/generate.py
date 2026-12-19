@@ -8,12 +8,16 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from veriphys import schemas
 from veriphys.benchmarks.corpus import MANIFEST, ROOT, build_manifest
 
 
 def outputs() -> dict[Path, dict[str, Any]]:
     """Return each generated file with its current content."""
-    return {ROOT / MANIFEST: build_manifest()}
+    files = {ROOT / MANIFEST: build_manifest()}
+    for name, schema in schemas.build_schemas().items():
+        files[schemas.ROOT / f"{name}.json"] = schema
+    return files
 
 
 def main() -> int:
