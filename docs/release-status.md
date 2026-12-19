@@ -1,6 +1,6 @@
 # Release status of 1.0.0a1
 
-This version is an alpha release. A version 1.0.0 needs everything in the first table.
+This version is an alpha release. A version 1.0.0 needs everything in the first table. The [acceptance page](acceptance.md) names the evidence for all other criteria.
 
 ## Missing for 1.0.0
 

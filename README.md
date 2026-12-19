@@ -80,7 +80,7 @@ detects 53 of the 60. See the [full results](docs/benchmarks/results.md) and the
 - [Architecture](docs/architecture/overview.md), [extensions](docs/architecture/plugins.md), [decisions](docs/adr/README.md)
 - [Threat model](docs/security/threat-model.md), [sandbox](docs/security/sandbox.md)
 - Integrations: [GitHub Actions](docs/integrations/github-actions.md), [SciProof](docs/integrations/sciproof.md), [predictions](docs/integrations/predictions.md)
-- [Prior art](docs/research/PRIOR_ART.md)
+- [Acceptance criteria and evidence](docs/acceptance.md), [prior art](docs/research/PRIOR_ART.md)
 
 ## Python
 
