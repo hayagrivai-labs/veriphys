@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 
 import numpy as np
-from scipy.integrate import solve_ivp
+from scipy.integrate import DOP853
 from scipy.linalg import expm, solve_banded
 
 from veriphys.contracts.expressions import Node, compile_expression
@@ -36,7 +36,11 @@ def solve_ode_dop853(
     rtol: float = 1e-12,
     atol: float = 1e-13,
 ) -> FloatArray:
-    """Integrate with SciPy's DOP853 at tight tolerances."""
+    """Integrate with SciPy's DOP853 at tight tolerances, ending a step at every sample.
+
+    The usual ``t_eval`` would interpolate between steps. The error control does not cover that,
+    and the error between steps can be hundreds of times larger than at their ends.
+    """
     times = np.asarray(request.axis("t"))
     rate = system.rhs(system.environment(request), derivatives)
     start = request.initial_state if initial_state is None else initial_state
@@ -51,19 +55,27 @@ def solve_ode_dop853(
             )
         return rate(t, y)
 
+    values = np.empty(request.shape)
+    values[:, 0] = start
+    step = None  # the first interval chooses its own step, and later ones continue with it
     with np.errstate(all="ignore"):
-        result = solve_ivp(
-            function,
-            (times[0], times[-1]),
-            np.asarray(start, dtype=np.float64),
-            t_eval=times,
-            method="DOP853",
-            rtol=rtol,
-            atol=atol,
-        )
-    values = np.asarray(result.y, dtype=np.float64)
-    if not result.success or values.shape != request.shape or not np.isfinite(values).all():
-        raise SolverFailure(f"DOP853 did not complete: {result.message}")
+        for index in range(1, times.size):
+            begin, end = times[index - 1], times[index]
+            solver = DOP853(
+                function,
+                begin,
+                values[:, index - 1],
+                end,
+                rtol=rtol,
+                atol=atol,
+                first_step=None if step is None else min(step, end - begin),
+            )
+            while solver.status == "running":
+                message = solver.step()
+            if solver.status != "finished" or not np.isfinite(solver.y).all():
+                raise SolverFailure(f"DOP853 did not complete: {message or 'not finite'}")
+            values[:, index] = solver.y
+            step = solver.h_abs
     return values
 
 

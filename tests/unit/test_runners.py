@@ -1,5 +1,7 @@
 import itertools
 import os
+import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -12,6 +14,7 @@ from veriphys.runners import docker
 from veriphys.runners.base import ExecutionSession, RunnerBackend, RunnerDescription
 from veriphys.runners.candidate import MAX_FILES, load_candidate
 from veriphys.runners.local import TrustedPackageRunner
+from veriphys.runners.process import LOG_KEEP_BYTES, run_process
 from veriphys.runners.protocol import ExecutionOutcome
 
 DECAY = "exponential-decay"
@@ -147,6 +150,58 @@ def test_candidate_size_is_bounded(tmp_path):
         (tmp_path / f"m{index}.py").write_text("", encoding="utf-8")
     with pytest.raises(RunnerError, match="exceeds"):
         load_candidate(f"{tmp_path}:m0:solve")
+
+
+# -- limits on a process ------------------------------------------------------------------------
+
+
+def child(code, **options):
+    defaults = {"env": {**os.environ}, "seconds": 60, "max_stdout": 1000}
+    return run_process([sys.executable, "-c", code], **{**defaults, **options})
+
+
+def test_a_process_is_stopped_at_its_time_limit():
+    started = time.monotonic()
+    result = child("import time; print('x', flush=True); time.sleep(60)", seconds=3)
+    assert result.stopped_by == "time" and result.stdout.startswith(b"x")
+    assert time.monotonic() - started < 30
+
+
+@pytest.mark.parametrize("stream", ["stdout", "stderr"])
+def test_output_is_still_read_while_a_flood_is_stopped(tmp_path, stream):
+    """The Docker Engine stops a container only if its output is read. This child is the same: it
+    looks for the request to stop after each write, and a full pipe would block it for ever."""
+    stop, stopped = tmp_path / "stop", tmp_path / "stopped"
+
+    def kill():
+        stop.touch()
+        limit = time.monotonic() + 20
+        while not stopped.exists():
+            assert time.monotonic() < limit, "the process is blocked, because nobody reads"
+            time.sleep(0.01)
+
+    code = (
+        "import pathlib, sys\n"
+        f"while not pathlib.Path({str(stop)!r}).exists():\n"
+        f"    sys.{stream}.buffer.write(b'x' * 100_000); sys.{stream}.buffer.flush()\n"
+        f"pathlib.Path({str(stopped)!r}).touch()\n"
+    )
+    result = child(code, kill=kill)
+    assert result.stopped_by == "output" and stopped.exists()
+    assert len(result.stdout) <= 1000 and len(result.stderr) <= LOG_KEEP_BYTES
+
+
+def test_a_process_is_killed_even_if_the_container_cannot_be(tmp_path):
+    def kill():
+        raise RunnerError("the engine did not answer")
+
+    with pytest.raises(RunnerError, match="did not answer"):
+        child("import time; time.sleep(600)", seconds=1, kill=kill)
+
+
+def test_a_finished_process_is_not_called_stopped():
+    result = child("import sys; print('done'); sys.exit(3)")
+    assert (result.stopped_by, result.returncode, result.stdout.strip()) == (None, 3, b"done")
 
 
 # -- sessions -----------------------------------------------------------------------------------

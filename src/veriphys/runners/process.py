@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import subprocess
 import threading
@@ -42,25 +43,25 @@ class ProcessResult:
 
 
 class _Collector(threading.Thread):
-    """Drains a pipe, keeps a bounded prefix and reports when too much was written."""
+    """Drains a pipe, keeps a bounded prefix and reports when too much was written.
 
-    def __init__(
-        self, stream: IO[bytes], keep: int, kill_at: int, on_flood: Callable[[], None]
-    ) -> None:
+    It must go on reading after the report. The Docker Engine cannot stop a container whose output
+    nobody reads, so this thread must not be the one that stops it.
+    """
+
+    def __init__(self, stream: IO[bytes], keep: int, kill_at: int, flood: threading.Event) -> None:
         super().__init__(daemon=True)
-        self.stream, self.keep, self.kill_at, self.on_flood = stream, keep, kill_at, on_flood
+        self.stream, self.keep, self.kill_at, self.flood = stream, keep, kill_at, flood
         self.data = bytearray()
         self.total = 0
 
     def run(self) -> None:
-        flooded = False
         while chunk := self.stream.read1(65536):  # type: ignore[attr-defined]
             self.total += len(chunk)
             if len(self.data) < self.keep:
                 self.data += chunk[: self.keep - len(self.data)]
-            if self.total > self.kill_at and not flooded:
-                flooded = True
-                self.on_flood()
+            if self.total > self.kill_at:
+                self.flood.set()
 
 
 def run_process(
@@ -80,36 +81,30 @@ def run_process(
         env=dict(env),
     )
     flood = threading.Event()
-
-    def stop() -> None:
-        if kill is not None:
-            kill()
-        process.kill()
-
-    def on_flood() -> None:
-        flood.set()
-        stop()
-
     assert process.stdout is not None and process.stderr is not None
-    out = _Collector(process.stdout, max_stdout, max_stdout, on_flood)
-    err = _Collector(process.stderr, LOG_KEEP_BYTES, LOG_KILL_BYTES, on_flood)
+    out = _Collector(process.stdout, max_stdout, max_stdout, flood)
+    err = _Collector(process.stderr, LOG_KEEP_BYTES, LOG_KILL_BYTES, flood)
     out.start()
     err.start()
-    stopped_by = None
+    late = False
     deadline = time.monotonic() + seconds
     try:
-        process.wait(timeout=seconds)
-    except subprocess.TimeoutExpired:
-        stopped_by = "time"
-        stop()
-        process.wait(timeout=30)
+        while process.poll() is None and not flood.is_set() and not late:
+            left = deadline - time.monotonic()
+            late = left <= 0
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                process.wait(timeout=min(0.1, max(0.0, left)))
     finally:
         if process.poll() is None:
-            stop()
+            try:
+                if kill is not None:
+                    kill()
+            finally:
+                process.kill()
+                process.wait(timeout=30)
     for collector in (out, err):
         collector.join(timeout=max(5.0, deadline - time.monotonic()))
-    if flood.is_set():
-        stopped_by = "output"
+    stopped_by = "output" if flood.is_set() else "time" if late else None
     return ProcessResult(bytes(out.data), bytes(err.data), process.returncode, stopped_by)
 
 

@@ -76,16 +76,18 @@ def test_packing_is_deterministic(capsule):
     assert pack(content, report) == capsule.read_bytes()
 
 
-def test_capsule_contains_no_local_paths_or_user_names(capsule, tmp_path):
-    import getpass
+def test_capsule_contains_no_local_paths_or_user_names(tmp_path, monkeypatch):
     from pathlib import Path
 
-    text = b"".join(read_members(capsule).values()).lower()
+    for name in ("LOGNAME", "USER", "LNAME", "USERNAME"):  # where Python looks for the user
+        monkeypatch.setenv(name, "sentinel-user")
+    path = tmp_path / "run.vpe"
+    judge(contract_of(DECAY), variant(DECAY, "rk4.py"), evidence=path)
+    text = b"".join(read_members(path).values()).lower()
+    assert b"sentinel-user" not in text
     for secret in (str(Path.home()), Path.home().as_posix(), str(tmp_path.parent)):
         assert secret.lower().encode() not in text
         assert secret.lower().replace("\\", "\\\\").encode() not in text
-    if len(getpass.getuser()) > 4:
-        assert getpass.getuser().lower().encode() not in text
 
 
 # -- archive structure --------------------------------------------------------------------------

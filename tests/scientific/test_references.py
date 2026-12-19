@@ -90,7 +90,7 @@ def test_oscillator_oracles_over_the_whole_domain(case):
     problem = build_problem(contract)
     oracles = build_oracles(contract, problem)
     for point in itertools.islice(corners(problem), 33):
-        request = problem.request(point, resolution=7)
+        request = problem.request(point, resolution=23)
         values = request.parameters
         numbers = values["mass"], values.get("damping", 0.0), values["stiffness"]
         expected = np.array(
@@ -98,7 +98,7 @@ def test_oscillator_oracles_over_the_whole_domain(case):
         ).T
         scale = np.abs(expected).max(axis=1, keepdims=True) + 1e-3
         for name, oracle in oracles.items():
-            limit = 1e-12 if name != "dop853" else 2e-9
+            limit = 1e-12 if name != "dop853" else 1e-10
             assert np.all(np.abs(oracle(request) - expected) <= limit * scale), (name, point)
 
 
