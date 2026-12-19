@@ -51,7 +51,7 @@ class Counterexample(StrictModel):
     oracle_ids: tuple[str, ...]
     minimality: Literal["heuristic"]
     minimisation_history: tuple[dict[str, JsonValue], ...]
-    confirmed_by_second_run: bool
+    second_run: Literal["REPRODUCED", "NOT_REPRODUCED", "NOT_EXECUTED"]
     seed: int
     request_digests: tuple[str, ...]
     contract_digest: str

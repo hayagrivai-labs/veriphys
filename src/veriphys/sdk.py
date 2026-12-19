@@ -10,6 +10,7 @@ from veriphys.contracts.digest import contract_digest
 from veriphys.contracts.models import Contract
 from veriphys.contracts.parser import read_contract
 from veriphys.contracts.semantics import require_valid, validate_contract
+from veriphys.errors import PlanIntegrityError
 from veriphys.evidence.capsule import Capsule, read_capsule
 from veriphys.evidence.replay import ReplayResult, replay_capsule
 from veriphys.planning.models import FrozenPlan, plan_from_json
@@ -48,8 +49,14 @@ def load_contract(path: str | Path) -> Contract:
 
 
 def load_plan(path: str | Path) -> FrozenPlan:
-    """Read a frozen plan and check its digest."""
-    return plan_from_json(Path(path).read_bytes())
+    """Read a frozen plan and check its own digest.
+
+    Whether it belongs to a contract is checked when it is used.
+    """
+    plan = plan_from_json(Path(path).read_bytes())
+    if plan.content_digest() != plan.plan_digest:
+        raise PlanIntegrityError("plan content does not match its digest")
+    return plan
 
 
 def verify_capsule(path: str | Path) -> Capsule:

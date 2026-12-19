@@ -37,8 +37,10 @@ from veriphys.runners.base import ExecutionSession, RunnerBackend
 from veriphys.runners.protocol import ExecutionRequest
 from veriphys.search.engine import explore, shrink
 from veriphys.validators.base import CheckContext, Validator
+from veriphys.validators.decision import Measurement
 from veriphys.validators.registry import validator_for
 
+SecondRun = Literal["REPRODUCED", "NOT_REPRODUCED", "NOT_EXECUTED"]
 VIOLATING = frozenset({"INVALID_OUTPUT", "CANDIDATE_EXCEPTION"})
 
 
@@ -78,6 +80,14 @@ def read_supplemental(data: bytes) -> tuple[SupplementalCheck, ...]:
             f"supplemental checks may only add points to frozen obligations ({where}: "
             f"{first['msg']})"
         ) from exc
+
+
+def _common_unit(measurement: Measurement | None) -> str | None:
+    """The unit of the measured error, when all components share one."""
+    if measurement is None:
+        return None
+    units = {row["unit"] for row in measurement.details.get("components", []) if "unit" in row}
+    return str(units.pop()) if len(units) == 1 else None
 
 
 class PlanExecutor:
@@ -304,10 +314,15 @@ class PlanExecutor:
             excluded=0,
         )
         details: dict[str, JsonValue] = {"rounds": cast(JsonValue, found.history)}
+        digests = tuple(sorted(found.request_digests))
         if found.original is not None:
             record = self._summarise(check, validator, context, [found.original], minimise)
             return record.model_copy(
-                update={"sampling": sampling, "details": {**record.details, **details}}
+                update={
+                    "sampling": sampling,
+                    "details": {**record.details, **details},
+                    "request_digests": digests,
+                }
             )
         if found.cases == 0 or found.inconclusive:
             reason = (
@@ -330,6 +345,8 @@ class PlanExecutor:
                 "details": details,
                 "observed": best.observed if best else None,
                 "allowed": best.allowed if best else None,
+                "unit": _common_unit(best),
+                "request_digests": digests,
                 "worst_point": found.best.point.to_dict() if found.best else None,
             }
         )
@@ -413,13 +430,10 @@ class PlanExecutor:
         counterexample = None
         if failures and measurement is not None:
             counterexample = self._counterexample(check, validator, context, worst, minimise)
-            if minimise and counterexample is not None:
-                confirmed = counterexample.confirmed_by_second_run
-                if not confirmed and self.session.remaining_cases() > 0:
-                    status = "INCONCLUSIVE"
-                    reason = "a violation was observed, but a second run did not reproduce it"
+            if counterexample is not None and counterexample.second_run == "NOT_REPRODUCED":
+                status = "INCONCLUSIVE"
+                reason = "a violation was observed, but a second run did not reproduce it"
         details = dict(measurement.details) if measurement else {}
-        units = [row["unit"] for row in details.get("components", []) if "unit" in row]
         record = self._record(check, status, reason, worst.reason)
         return record.model_copy(
             update={
@@ -436,7 +450,7 @@ class PlanExecutor:
                 ),
                 "observed": measurement.observed if measurement else None,
                 "allowed": measurement.allowed if measurement else None,
-                "unit": units[0] if len(set(units)) == 1 else None,
+                "unit": _common_unit(measurement),
                 "worst_point": worst.point.to_dict(),
                 "details": details,
                 "request_digests": tuple(
@@ -455,12 +469,12 @@ class PlanExecutor:
         minimise: bool,
     ) -> Counterexample | None:
         best, history = failing, cast(list[dict[str, Any]], [])
-        confirmed = False
+        second: SecondRun = "NOT_EXECUTED"
         if minimise and validator.searchable:
             iterations = self.plan.search.shrink_iterations
             best, history = shrink(validator, context, self.session, failing, iterations)
         if minimise:
-            confirmed = self._reproduces(validator, context, best)
+            second = self._second_run(validator, context, best)
         measurement = best.measurement
         if measurement is None or measurement.observed is None or measurement.allowed is None:
             return None
@@ -490,7 +504,7 @@ class PlanExecutor:
             oracle_ids=check.oracle_ids,
             minimality="heuristic",
             minimisation_history=tuple(history),
-            confirmed_by_second_run=confirmed,
+            second_run=second,
             seed=check.seed,
             request_digests=best.request_digests,
             contract_digest=contract_digest(self.contract),
@@ -503,19 +517,24 @@ class PlanExecutor:
             },
         )
 
-    def _reproduces(self, validator: Validator, context: CheckContext, result: PointResult) -> bool:
+    def _second_run(
+        self, validator: Validator, context: CheckContext, result: PointResult
+    ) -> SecondRun:
         """Run the same inputs again, in a new batch, and judge them again."""
         plan = validator.requests(context, result.point)
         if not plan:
-            return True
+            return "REPRODUCED"  # the check does not depend on the candidate
         again = [replace(request, replicate=request.replicate + 100) for request in plan]
         outcomes = self.session.run(again)
+        if any(item.status == "NOT_EXECUTED" for item in outcomes):
+            return "NOT_EXECUTED"
         if not all(item.ok for item in outcomes):
-            return False
+            return "NOT_REPRODUCED"
         arrays = [
             item.values * self.problem.output_scale for item in outcomes if item.values is not None
         ]
-        return validator.evaluate(context, plan, arrays).status == "FAIL"
+        status = validator.evaluate(context, plan, arrays).status
+        return "REPRODUCED" if status == "FAIL" else "NOT_REPRODUCED"
 
     def _record(
         self, check: PlannedCheck, status: Status, reason: str | None, summary: str | None = None

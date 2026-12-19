@@ -22,6 +22,9 @@ from veriphys.problems import CasePoint, DiffusionProblem, OdeSystem, build_prob
 from veriphys.reporting.models import QualificationRecord
 from veriphys.runners.local import ModelRunner
 
+# Ten times the tolerance of the DOP853 oracle. With equal settings both would give identical
+# numbers, and a limit that no program can meet would go unnoticed.
+QUALIFICATION_RTOL = 1e-11
 PRECISION = 40
 EXACT = 1e-25
 # The fractions of the interval at which symbolic residuals are evaluated.
@@ -127,7 +130,7 @@ def qualify_oracle_expressions(contract: Contract, plan: FrozenPlan) -> list[Qua
 def qualify(contract: Contract, plan: FrozenPlan) -> list[QualificationRecord]:
     """Return qualification results without raising."""
     records = qualify_oracle_expressions(contract, plan)
-    runner = ModelRunner(solution(build_problem(contract)))
+    runner = ModelRunner(solution(build_problem(contract), QUALIFICATION_RTOL))
     executor = PlanExecutor(contract, plan, runner)
     for item in executor.run(search=False, minimise=False, skip_kinds=METHOD_SPECIFIC):
         if item.mode == "search":

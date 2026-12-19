@@ -373,10 +373,6 @@
           "title": "Claim Id",
           "type": "string"
         },
-        "confirmed_by_second_run": {
-          "title": "Confirmed By Second Run",
-          "type": "boolean"
-        },
         "contract_digest": {
           "title": "Contract Digest",
           "type": "string"
@@ -467,6 +463,15 @@
           "title": "Request Digests",
           "type": "array"
         },
+        "second_run": {
+          "enum": [
+            "REPRODUCED",
+            "NOT_REPRODUCED",
+            "NOT_EXECUTED"
+          ],
+          "title": "Second Run",
+          "type": "string"
+        },
         "seed": {
           "title": "Seed",
           "type": "integer"
@@ -489,7 +494,7 @@
         "oracle_ids",
         "minimality",
         "minimisation_history",
-        "confirmed_by_second_run",
+        "second_run",
         "seed",
         "request_digests",
         "contract_digest",

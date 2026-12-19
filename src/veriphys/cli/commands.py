@@ -149,6 +149,13 @@ def _summary(result: AssuranceResult) -> None:
     for claim in report.claims:
         note = "" if claim.required else " (optional)"
         print(f"{claim.status:<13} {claim.id}{note}: {claim.statement}")
+    undecided: dict[str, list[str]] = {}
+    for check in report.checks:
+        if check.status not in ("PASS", "FAIL"):
+            key = f"{check.status}: {check.reason or check.summary}"
+            undecided.setdefault(key, []).append(check.check_id)
+    for reason, names in undecided.items():
+        print(f"\n{reason}\n  {', '.join(names)}")
     for check in report.checks:
         if check.counterexample is not None:
             print(f"\ncounterexample for {check.obligation_id}: {check.counterexample.summary}")
@@ -180,6 +187,7 @@ def run_candidate(arguments: Namespace) -> int:
         supplemental=_read(arguments.supplemental) if arguments.supplemental else None,
         mutation=not arguments.no_mutation,
         meta=not arguments.no_meta,
+        jobs=arguments.jobs,
     )
     return _finish(result, arguments)
 
@@ -208,6 +216,7 @@ def predictions_judge(arguments: Namespace) -> int:
         search=False,
         mutation=not arguments.no_mutation,
         meta=not arguments.no_meta,
+        jobs=arguments.jobs,
     )
     return _finish(result, arguments)
 
@@ -231,7 +240,7 @@ def evidence_inspect(arguments: Namespace) -> int:
 
 def evidence_counterexamples(arguments: Namespace) -> int:
     report = read_capsule(arguments.capsule).report
-    checks = []
+    checks: list[dict[str, Any]] = []
     for check in report.checks:
         if check.counterexample is None:
             continue
@@ -312,8 +321,6 @@ def _progress(item: ProgramResult) -> None:
 def benchmark_run(arguments: Namespace) -> int:
     if arguments.candidate:
         return _benchmark_candidate(arguments)
-    if arguments.jobs < 1:
-        raise VeriPhysError("--jobs must be at least 1")
     result = run_suite(
         arguments.suite,
         backend=arguments.runner,

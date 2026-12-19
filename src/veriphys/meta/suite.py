@@ -135,7 +135,8 @@ def _validator_defects(kind: str, case: str) -> list[str]:
 
 def _validator_records() -> Iterable[MetaRecord]:
     for kind, case in dict.fromkeys((item.kind, item.case) for item in controls()):
-        original = validator_for(kind, bench(case).problem.domain)
+        domain = bench(case).problem.domain
+        original = validator_for(kind, domain)
         before = surprises(original, kind, case)
         if before:
             raise MetaSuiteError(f"validator {original.id} fails its own controls: {before[0]}")
@@ -143,7 +144,8 @@ def _validator_records() -> Iterable[MetaRecord]:
             found = surprises(_Broken(original, defect, case), kind, case)
             name = defect.replace(" ", "_")
             yield _record(
-                f"M1.{original.id}.{name}", "M1", f"{original.id}: {defect}",
+                f"M1.{original.id}.{domain}.{name}", "M1",
+                f"{original.id} ({domain}): {defect}",
                 bool(found), found[0] if found else "all controls behave as before",
             )  # fmt: skip
 

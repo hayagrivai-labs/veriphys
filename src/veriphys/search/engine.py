@@ -40,6 +40,7 @@ class SearchOutcome:
     original: PointResult | None = None
     minimised: PointResult | None = None
     history: list[dict[str, Any]] = field(default_factory=list)
+    request_digests: set[str] = field(default_factory=set)
 
 
 def _keep_applicable(
@@ -97,6 +98,7 @@ def explore(
         evaluated += results
         outcome.rounds += 1
         outcome.cases += len(results)
+        outcome.request_digests.update(d for item in results for d in item.request_digests)
         outcome.inconclusive += sum(item.status == "INCONCLUSIVE" for item in results)
         worst = max(results, key=lambda item: item.ratio)
         outcome.history.append(

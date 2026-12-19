@@ -63,10 +63,13 @@ class MutationOperator(ABC):
         """Return mutants in a deterministic order."""
 
 
-def solution(problem: ProblemView) -> ModelFunction:
-    """The unmutated model: an accurate solution of the contract's own equations."""
+def solution(problem: ProblemView, rtol: float = 1e-12) -> ModelFunction:
+    """The unmutated model: an accurate solution of the contract's own equations.
+
+    ``rtol`` applies to ODEs only.
+    """
     if isinstance(problem, OdeSystem):
-        return lambda request: solve_ode_dop853(problem, request)
+        return lambda request: solve_ode_dop853(problem, request, rtol=rtol, atol=rtol / 10)
     return lambda request: solve_diffusion_crank_nicolson(problem, request)
 
 

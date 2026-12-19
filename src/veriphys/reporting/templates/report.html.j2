@@ -79,7 +79,7 @@ summary { cursor: pointer; padding: .3rem 0; }
 <dt>Inputs</dt><dd>{{ inputs(c.point) }}</dd>
 <dt>Error</dt><dd>{{ number(c.observed) }}{% if check.unit %} {{ check.unit }}{% endif %}, allowed {{ number(c.allowed) }}</dd>
 <dt>Reduction</dt><dd>{{ c.minimisation_history|length }} steps. This is the simplest point found, not a proven minimum.</dd>
-<dt>Second run</dt><dd>{{ "The violation occurred again." if c.confirmed_by_second_run else "The violation was not confirmed." }}</dd>
+<dt>Second run</dt><dd>{{ {"REPRODUCED": "The violation occurred again.", "NOT_REPRODUCED": "The violation did not occur again.", "NOT_EXECUTED": "No second run was possible."}[c.second_run] }}</dd>
 <dt>Reproduce</dt><dd><code>{{ c.reproduction.command }}</code></dd>
 </dl>
 <details><summary>Supplemental document for this point</summary>

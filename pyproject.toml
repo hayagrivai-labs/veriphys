@@ -42,6 +42,7 @@ dev = [
   "mypy>=1.11",
   "pytest>=8",
   "pytest-cov>=5",
+  "pytest-xdist>=3.6",
   "ruff>=0.9",
   "twine>=6",
   "types-PyYAML",
@@ -71,6 +72,7 @@ veriphys = [
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["tests"]
 addopts = "-ra --strict-markers"
 markers = [
   "docker: needs a working Docker Engine and the built runner image",
@@ -98,7 +100,7 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S", "RUF012"]
+"tests/**" = ["S", "RUF001", "RUF012"]
 "src/veriphys/benchmarks/corpus/**" = ["S"]
 # Copied into the sandbox image on its own, so it stays close to the operating system interface.
 "src/veriphys/runners/harness.py" = ["PTH", "SIM105"]

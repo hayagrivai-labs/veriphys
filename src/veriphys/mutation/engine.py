@@ -4,15 +4,19 @@ from __future__ import annotations
 
 import time
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
+from functools import lru_cache
 
 from veriphys.assurance.executor import PlanExecutor
+from veriphys.contracts.digest import canonical_contract
 from veriphys.contracts.models import Contract
+from veriphys.contracts.parser import load_json, parse_contract_data
 from veriphys.errors import VeriPhysError
-from veriphys.mutation.operators import generate_mutants
+from veriphys.mutation.operators import ModelMutant, generate_mutants
 from veriphys.oracles.registry import OracleEvaluator, build_oracles
-from veriphys.planning.models import FrozenPlan
+from veriphys.planning.models import FrozenPlan, plan_from_json
 from veriphys.problems import build_problem
 from veriphys.reporting.models import (
     CheckRecord,
@@ -122,43 +126,79 @@ def summarise(
     )
 
 
-def run_model_mutants(contract: Contract, plan: FrozenPlan) -> MutationSummary:
-    """Apply the frozen plan to every generated model mutant, within the contract's budgets."""
-    limit = plan.budgets.max_mutants
-    if limit == 0:
-        return summarise([], reason="the contract sets max_mutants to 0")
-    problem = build_problem(contract)
-    mutants = generate_mutants(problem)
-    oracles = build_oracles(contract, problem)
-    deadline = time.monotonic() + plan.budgets.max_seconds
-    records: list[MutantRecord] = []
-    for mutant in mutants[:limit]:
-        if time.monotonic() > deadline:
-            break
+class _Bench:
+    """A contract's mutants, with reference values that all of them share."""
+
+    def __init__(self, contract: Contract, plan: FrozenPlan) -> None:
+        problem = build_problem(contract)
+        self.contract, self.plan = contract, plan
+        self.mutants = generate_mutants(problem)
+        self.oracles = build_oracles(contract, problem)
+
+    def judge(self, mutant: ModelMutant) -> MutantRecord:
         if mutant.equivalent is not None:
             result = Judgement("EQUIVALENT_CANDIDATE", (), mutant.equivalent, "symbolic")
         else:
             try:
                 result = judge(
-                    contract,
-                    plan,
+                    self.contract,
+                    self.plan,
                     ModelRunner(mutant.function, mutant.id),
-                    search=plan.search.enabled,
+                    search=self.plan.search.enabled,
                     skip_kinds=METHOD_SPECIFIC,
-                    oracles=oracles,
+                    oracles=self.oracles,
                 )
             except VeriPhysError as exc:
                 result = Judgement("INVALID", (), f"{type(exc).__name__}: {exc}", "fixed")
-        records.append(
-            MutantRecord(
-                id=mutant.id,
-                operator=mutant.operator,
-                description=mutant.description,
-                level="model",
-                status=result.status,
-                killed_by=result.killed_by,
-                evidence=result.evidence,
-            )
+        return MutantRecord(
+            id=mutant.id,
+            operator=mutant.operator,
+            description=mutant.description,
+            level="model",
+            status=result.status,
+            killed_by=result.killed_by,
+            evidence=result.evidence,
         )
-    missed = len(mutants) - len(records)
+
+
+@lru_cache(maxsize=1)
+def _worker_bench(contract: bytes, plan: bytes) -> _Bench:
+    return _Bench(parse_contract_data(load_json(contract.decode())), plan_from_json(plan))
+
+
+def _judge_in_worker(contract: bytes, plan: bytes, index: int) -> MutantRecord:
+    bench = _worker_bench(contract, plan)
+    return bench.judge(bench.mutants[index])
+
+
+def _judged(bench: _Bench, count: int, jobs: int, deadline: float) -> Iterator[MutantRecord]:
+    """Yield records in order until the time budget is used up."""
+    if jobs == 1 or count < 2:
+        for mutant in bench.mutants[:count]:
+            if time.monotonic() > deadline:
+                return
+            yield bench.judge(mutant)
+        return
+    contract, plan = canonical_contract(bench.contract), bench.plan.to_json()
+    with ProcessPoolExecutor(max_workers=min(jobs, count)) as pool:
+        futures = [pool.submit(_judge_in_worker, contract, plan, i) for i in range(count)]
+        for future in futures:
+            if time.monotonic() > deadline:
+                pool.shutdown(wait=False, cancel_futures=True)
+                return
+            yield future.result()
+
+
+def run_model_mutants(contract: Contract, plan: FrozenPlan, jobs: int = 1) -> MutationSummary:
+    """Apply the frozen plan to every generated model mutant, within the contract's budgets.
+
+    ``jobs`` is the number of processes. It changes the duration, not the result.
+    """
+    limit = plan.budgets.max_mutants
+    if limit == 0:
+        return summarise([], reason="the contract sets max_mutants to 0")
+    bench = _Bench(contract, plan)
+    deadline = time.monotonic() + plan.budgets.max_seconds
+    records = list(_judged(bench, min(limit, len(bench.mutants)), jobs, deadline))
+    missed = len(bench.mutants) - len(records)
     return summarise(records, missed, "the mutant or time budget was reached" if missed else None)

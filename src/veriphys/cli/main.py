@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from collections.abc import Sequence
 
@@ -14,6 +15,13 @@ EPILOG = (
     "exit codes: 0 PASS, 1 scientific FAIL, 2 INCONCLUSIVE or NOT_RUN, 3 infrastructure error, "
     "4 invalid contract, plan or report, 5 evidence integrity failure"
 )
+
+
+def _positive(text: str) -> int:
+    value = int(text)
+    if value < 1:
+        raise argparse.ArgumentTypeError("must be at least 1")
+    return value
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -115,7 +123,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="how packaged programs are executed; 'trusted' is not a sandbox and refuses any "
         "program that is not part of the corpus (default: %(default)s)",
     )
-    item.add_argument("--jobs", type=int, default=1, help="parallel processes")
+    item.add_argument("--jobs", type=_positive, default=1, help="parallel processes")
     item.add_argument("--out", help="where to write the result (JSON)")
     item.set_defaults(run="benchmark_run")
 
@@ -147,6 +155,12 @@ def _judging_options(item: argparse.ArgumentParser) -> None:
     item.add_argument("--supplemental", help="extra points for frozen obligations (JSON)")
     item.add_argument("--no-mutation", action="store_true", help="skip mutation analysis")
     item.add_argument("--no-meta", action="store_true", help="skip the meta-assurance suite")
+    item.add_argument(
+        "--jobs",
+        type=_positive,
+        default=min(8, os.cpu_count() or 1),
+        help="processes for mutation analysis (default: %(default)s)",
+    )
 
 
 def main(argv: Sequence[str] | None = None) -> int:

@@ -85,12 +85,16 @@ def run_assurance(
     supplemental: bytes | None = None,
     mutation: bool = True,
     meta: bool = True,
+    jobs: int = 1,
 ) -> AssuranceResult:
     """Verify the plan, then run the candidate in the Docker sandbox and judge it.
 
     There is no option to run a candidate without a sandbox. Raises ``RunnerUnavailableError`` when
     Docker cannot be used, ``PlanIntegrityError`` when the plan was changed, and ``ContractError``
     when the contract contradicts itself.
+
+    ``jobs`` is the number of processes for mutation analysis. Scripts that pass more than one
+    need the usual ``if __name__ == "__main__":`` guard on Windows and macOS.
     """
     if runner != "docker":
         raise RunnerError("the only runner for user-supplied candidates is 'docker'")
@@ -107,6 +111,7 @@ def run_assurance(
         supplemental=supplemental,
         mutation=mutation,
         meta=meta,
+        jobs=jobs,
     )
 
 
@@ -121,6 +126,7 @@ def assure(
     search: bool = True,
     mutation: bool = True,
     meta: bool = True,
+    jobs: int = 1,
 ) -> AssuranceResult:
     """Judge whatever ``backend`` executes. The backend's isolation is stated in the report."""
     require_valid(contract)
@@ -130,7 +136,7 @@ def assure(
     executor = PlanExecutor(contract, plan, backend, candidate.digest)
     records = executor.run(search=search, supplemental=extra)
     mutants = (
-        run_model_mutants(contract, plan)
+        run_model_mutants(contract, plan, jobs)
         if mutation
         else summarise([], reason="mutation analysis was not requested")
     )
