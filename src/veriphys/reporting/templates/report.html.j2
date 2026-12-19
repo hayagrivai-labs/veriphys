@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<title>VeriPhys report: {{ r.contract.title }}</title>
+<style>
+:root { color-scheme: light dark; --ink: #1c2530; --soft: #566273; --line: #d5dbe3; --page: #fff;
+  --panel: #f5f7f9; --pass: #12683a; --fail: #a8201a; --open: #85570a; }
+@media (prefers-color-scheme: dark) { :root { --ink: #e4e9ef; --soft: #a1adbb; --line: #36414e;
+  --page: #12171d; --panel: #1b222b; --pass: #66cb94; --fail: #ff928a; --open: #e5b451; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 16px/1.55 system-ui, sans-serif; }
+main { max-width: 68rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+h1 { font-size: 1.6rem; line-height: 1.25; margin: 0 0 .25rem; }
+h2 { font-size: 1.2rem; margin: 2.5rem 0 .6rem; }
+p { max-width: 46rem; }
+.soft { color: var(--soft); }
+.verdict { border: 1px solid var(--line); border-radius: 6px; background: var(--panel);
+  padding: 1rem 1.25rem; margin: 1.25rem 0; }
+.verdict strong { font-size: 1.35rem; }
+.PASS, .KILLED, .DETECTED { color: var(--pass); }
+.FAIL, .MISSED { color: var(--fail); }
+.INCONCLUSIVE, .ERROR, .NOT_RUN, .SURVIVED, .TIMEOUT, .INVALID, .EQUIVALENT_CANDIDATE,
+.NOT_DETECTED { color: var(--open); }
+.status { font-weight: 650; white-space: nowrap; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: .92rem; }
+th, td { text-align: left; vertical-align: top; padding: .45rem .7rem .45rem 0;
+  border-bottom: 1px solid var(--line); }
+th { color: var(--soft); font-weight: 600; }
+code, pre { font-family: ui-monospace, Consolas, monospace; font-size: .86em; }
+code { overflow-wrap: anywhere; }
+pre { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: .8rem;
+  overflow-x: auto; }
+dl { display: grid; grid-template-columns: max-content 1fr; gap: .3rem 1.25rem; margin: 0; }
+dt { color: var(--soft); }
+dd { margin: 0; min-width: 0; }
+summary { cursor: pointer; padding: .3rem 0; }
+@media (max-width: 40rem) { dl { grid-template-columns: 1fr; } dt { margin-top: .5rem; } }
+</style>
+</head>
+<body>
+<main>
+{%- macro status(value) %}<span class="status {{ value }}">{{ value }}</span>{% endmacro %}
+{%- macro number(value) %}{% if value is none %}–{% else %}{{ "%.4g"|format(value) }}{% endif %}{% endmacro %}
+{%- macro inputs(point) %}{% for group in point.values() %}{% for name, value in group.items() %}<code>{{ name }}={{ "%.6g"|format(value) }}</code> {% endfor %}{% endfor %}{% endmacro %}
+<h1>{{ r.contract.title }}</h1>
+<p class="soft">Contract <code>{{ r.contract.id }}</code> {{ r.contract.version }}, candidate
+<code>{{ r.candidate.label }}</code>, {{ r.created_at }}</p>
+
+<div class="verdict">
+<strong>{{ status(r.overall_status) }}</strong> for {{ required|length }} required obligations:
+{{ required|selectattr("status", "equalto", "PASS")|list|length }} passed,
+{{ required|selectattr("status", "equalto", "FAIL")|list|length }} failed,
+{{ required|rejectattr("status", "in", ["PASS", "FAIL"])|list|length }} undecided.
+<p>{{ r.interpretation }}</p>
+</div>
+
+<h2>Claims</h2>
+<div class="scroll"><table>
+<thead><tr><th>Status</th><th>Claim</th><th>Scope</th><th>Verifies</th></tr></thead>
+<tbody>
+{%- for item in r.claims %}
+<tr><td>{{ status(item.status) }}{% if not item.required %}<br><span class="soft">optional</span>{% endif %}</td>
+<td>{{ item.statement }}<br><code>{{ item.id }}</code></td><td>{{ item.scope }}</td>
+<td>{{ item.target|replace("_", " ") }}</td></tr>
+{%- endfor %}
+</tbody></table></div>
+
+{%- if examples %}
+<h2>Counterexamples</h2>
+{%- for check in examples %}
+{%- set c = check.counterexample %}
+<h3><code>{{ c.obligation_id }}</code></h3>
+<p>{{ c.summary }}.</p>
+<dl>
+<dt>Inputs</dt><dd>{{ inputs(c.point) }}</dd>
+<dt>Error</dt><dd>{{ number(c.observed) }}{% if check.unit %} {{ check.unit }}{% endif %}, allowed {{ number(c.allowed) }}</dd>
+<dt>Reduction</dt><dd>{{ c.minimisation_history|length }} steps. This is the simplest point found, not a proven minimum.</dd>
+<dt>Second run</dt><dd>{{ "The violation occurred again." if c.confirmed_by_second_run else "The violation was not confirmed." }}</dd>
+<dt>Reproduce</dt><dd><code>{{ c.reproduction.command }}</code></dd>
+</dl>
+<details><summary>Supplemental document for this point</summary>
+<pre>{{ c.reproduction.supplemental_document|tojson(indent=2) }}</pre></details>
+{%- endfor %}
+{%- endif %}
+
+<h2>Checks</h2>
+<p>Error and limit are given for the point closest to, or furthest beyond, its limit.</p>
+<div class="scroll"><table>
+<thead><tr><th>Status</th><th>Check</th><th>Error</th><th>Limit</th><th>Unit</th><th>Points</th><th>Result</th></tr></thead>
+<tbody>
+{%- for item in r.checks %}
+<tr><td>{{ status(item.status) }}{% if not item.required %}<br><span class="soft">optional</span>{% endif %}</td>
+<td><code>{{ item.check_id }}</code><br><span class="soft">{{ item.validator_id }} {{ item.validator_version }}{% if item.oracle_ids %}, oracle {{ item.oracle_ids|join(", ") }}{% endif %}</span></td>
+<td>{{ number(item.observed) }}</td><td>{{ number(item.allowed) }}</td><td>{{ item.unit or "–" }}</td>
+<td>{{ item.sampling.evaluated }}</td>
+<td>{{ item.summary }}{% if item.reason and item.reason != item.summary %}<br>{{ item.reason }}{% endif %}
+{%- if item.tolerance %}<br><span class="soft">Limit: {{ "%.3g"|format(item.tolerance.absolute) }} + {{ "%.3g"|format(item.tolerance.relative) }} × {{ item.tolerance.norm }} norm. {{ item.tolerance.rationale }}</span>{% endif %}</td></tr>
+{%- endfor %}
+</tbody></table></div>
+
+<h2>What the reference routes share</h2>
+<p>Agreement between two routes says little about anything they have in common. <code>UNKNOWN</code> is
+the default when provenance is missing or unreviewed.</p>
+{%- if graph.assessments %}
+<div class="scroll"><table>
+<thead><tr><th>Routes</th><th>Relationship</th><th>Reasons</th></tr></thead>
+<tbody>
+{%- for pair in graph.assessments %}
+<tr><td>{{ pair.between|join(" and ") }}</td><td>{{ pair.relationship|replace("_", " ") }}</td>
+<td>{{ pair.reasons|join("; ") }}</td></tr>
+{%- endfor %}
+</tbody></table></div>
+{%- else %}
+<p>The contract has fewer than two reference routes, so there is nothing to compare.</p>
+{%- endif %}
+
+<h2>Assurance profile</h2>
+<p>These are separate facts. They are not combined into a score.</p>
+<dl>
+<dt>Execution</dt><dd>{{ r.runner.isolation_note }}</dd>
+<dt>Contract review</dt><dd>{{ r.profile.contract_review }}</dd>
+<dt>Oracle review</dt><dd>{% for name, state in r.profile.oracle_review.items() %}{{ name }}: {{ state }}{% if not loop.last %}, {% endif %}{% else %}no oracles{% endfor %}</dd>
+<dt>Contract qualification</dt><dd>{{ r.profile.contract_qualification }}</dd>
+<dt>Counterexample search</dt><dd>{{ r.profile.counterexample_search }}</dd>
+<dt>Mutation analysis</dt><dd>{{ r.profile.mutation }}</dd>
+<dt>Meta-assurance</dt><dd>{{ r.profile.meta_assurance }}</dd>
+<dt>Formal certificates</dt><dd>{{ r.profile.formal_certificates }}</dd>
+<dt>Physical validation</dt><dd>{{ r.profile.physical_model_validation }}</dd>
+<dt>High assurance</dt><dd>{{ "yes" if r.profile.high_assurance else "no" }}{% if r.profile.high_assurance_blockers %}: {{ r.profile.high_assurance_blockers|join("; ") }}{% endif %}</dd>
+</dl>
+
+<h2>Mutation analysis</h2>
+{%- if r.mutation.status == "COMPLETED" %}
+<p>{{ r.mutation.killed }} of {{ r.mutation.denominator }} judged defects were detected.
+{{ r.mutation.generated - r.mutation.denominator }} of {{ r.mutation.generated }} generated defects are
+excluded or were not run. {{ r.mutation.note }}</p>
+<details><summary>All {{ r.mutation.mutants|length }} defects</summary>
+<div class="scroll"><table>
+<thead><tr><th>Outcome</th><th>Defect</th><th>Detected by</th></tr></thead>
+<tbody>
+{%- for item in r.mutation.mutants %}
+<tr><td>{{ status(item.status) }}</td><td>{{ item.description }}<br><code>{{ item.id }}</code></td>
+<td>{% if item.killed_by %}{{ item.killed_by|join(", ") }}{% else %}{{ item.evidence }}{% endif %}</td></tr>
+{%- endfor %}
+</tbody></table></div></details>
+{%- else %}
+<p>{{ status("NOT_RUN") }}: {{ r.mutation.reason }}.</p>
+{%- endif %}
+
+<h2>Meta-assurance</h2>
+{%- if r.meta_assurance.status == "COMPLETED" %}
+<p>{{ r.meta_assurance.detected }} of {{ r.meta_assurance.total }} seeded verifier defects were detected.
+{{ r.meta_assurance.note }}</p>
+{%- if r.meta_assurance.known_blind_spots %}
+<p>Known blind spots:</p>
+<ul>{% for item in r.meta_assurance.known_blind_spots %}<li>{{ item }}</li>{% endfor %}</ul>
+{%- endif %}
+<details><summary>All {{ r.meta_assurance.records|length }} seeded defects</summary>
+<div class="scroll"><table>
+<thead><tr><th>Outcome</th><th>Level</th><th>Defect</th></tr></thead>
+<tbody>
+{%- for item in r.meta_assurance.records %}
+{%- set outcome = "DETECTED" if item.detected else ("NOT_DETECTED" if item.expected == "NOT_DETECTED" else "MISSED") %}
+<tr><td>{{ status(outcome) }}</td><td>{{ item.level }}</td><td>{{ item.defect }}</td></tr>
+{%- endfor %}
+</tbody></table></div></details>
+{%- else %}
+<p>{{ status("NOT_RUN") }}: {{ r.meta_assurance.reason }}.</p>
+{%- endif %}
+
+<h2>Limitations</h2>
+<ul>{% for item in r.limitations %}<li>{{ item }}</li>{% endfor %}</ul>
+
+<h2>Identity and environment</h2>
+<dl>
+<dt>Contract</dt><dd><code>{{ r.contract.digest }}</code></dd>
+<dt>Frozen plan</dt><dd><code>{{ r.plan_digest }}</code></dd>
+<dt>Candidate</dt><dd><code>{{ r.candidate.digest }}</code></dd>
+<dt>Verifier</dt><dd>VeriPhys {{ r.product_version }}, <code>{{ r.verifier_digest }}</code></dd>
+<dt>Runner</dt><dd>{{ r.runner.backend }}{% if r.runner.image_digest %}, image <code>{{ r.runner.image_digest }}</code>{% endif %}</dd>
+<dt>Runs</dt><dd>{{ r.execution.requests }} requests in {{ r.execution.batches }} batches, seed {{ r.execution.random_seed }}</dd>
+<dt>Stored outputs</dt><dd>{{ r.artifacts|length }}</dd>
+</dl>
+</main>
+</body>
+</html>
