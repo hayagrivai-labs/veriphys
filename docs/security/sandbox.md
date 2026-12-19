@@ -1,0 +1,59 @@
+# The Docker sandbox
+
+## Setup
+
+```bash
+veriphys runner build-image   # needs the network once
+veriphys doctor               # exit code 0 when candidates can run
+```
+
+The recipe is part of the package (`src/veriphys/runners/image/`). The base image is pinned by digest and NumPy and SciPy by hash. The image carries
+the digest of the harness as a label. VeriPhys refuses an image whose harness belongs to another release, and it refuses images that are named by a
+mutable tag.
+
+The image contains Python 3.12, NumPy and SciPy. For other packages, build your own image on top of the standard one and pass its digest with
+`--image sha256:...`. Labels are inherited, so the harness check still works. You are then responsible for the contents of that image.
+
+## How a batch runs
+
+```text
+docker run --network none --user 65532:65532 --read-only --cap-drop ALL
+  --security-opt no-new-privileges=true --ipc none
+  --cpus C --memory M --memory-swap M --pids-limit 64
+  --ulimit nofile=256 --ulimit core=0 --ulimit fsize=64MB
+  --tmpfs /scratch:rw,noexec,nosuid,nodev,size=64m
+  --log-driver none --pull never
+  --mount candidate (read-only) --mount input (read-only) --mount plan (read-only)
+  IMAGE job.json candidate/
+```
+
+1. VeriPhys copies the candidate's files into a new temporary folder. Symbolic links, special files and trees above 500 files or 20 MB are refused. The
+   candidate digest covers exactly these files.
+2. The harness starts one forked child per case. A crash or an endless loop loses only that case.
+3. Results come back as frames on standard output. The candidate's own output goes to a bounded log.
+4. The verifier checks type, shape and finiteness of every array. Then the container is removed.
+
+## Limits
+
+`verification.runner` in the contract sets `cpu_limit`, `memory_limit_mb`, `batch_seconds`, `case_seconds` and `max_output_mb`. The schema limits each value.
+`network` accepts only `disabled`, and `backend` accepts only `docker`. A batch holds at most `batch_seconds / case_seconds` cases, so slow programs are spread over
+several containers.
+
+| What happens | Recorded as |
+|---|---|
+| wrong shape, complex, not finite, not numeric | `INVALID_OUTPUT`, a `FAIL` of the interface claim |
+| exception or early exit | `CANDIDATE_EXCEPTION`, a `FAIL` of the interface claim |
+| too slow | `TIMEOUT`, undecided |
+| too much memory or output | `RESOURCE_LIMIT`, undecided |
+| the module cannot be loaded | `LOAD_ERROR`, undecided |
+| Docker fails | `ERROR` |
+
+## Requirements
+
+Linux containers, seccomp, and memory and PID limits. VeriPhys asks the engine for these and stops if one is missing. On Windows and macOS use Docker Desktop or another
+engine that runs Linux containers. `multiprocessing` with shared memory does not work, because the container has no `/dev/shm`.
+
+## Status of verification
+
+The tests in `tests/security/test_docker.py` run hostile programs in the real sandbox. They run in CI on GitHub's Ubuntu runners. The development machine for this release had
+no working Docker, so CI is the only place where they were executed. Rootless engines, Podman and Docker Desktop have not been tested.

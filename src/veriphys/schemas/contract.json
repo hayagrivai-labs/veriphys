@@ -1488,6 +1488,13 @@
     "Review": {
       "additionalProperties": false,
       "description": "Human review state. It is separate from any technical independence analysis.",
+      "if": {
+        "properties": {
+          "status": {
+            "const": "REVIEWED"
+          }
+        }
+      },
       "properties": {
         "reference": {
           "anyOf": [
@@ -1525,6 +1532,20 @@
       "required": [
         "status"
       ],
+      "then": {
+        "properties": {
+          "reference": {
+            "type": "string"
+          },
+          "reviewers": {
+            "minItems": 1
+          }
+        },
+        "required": [
+          "reviewers",
+          "reference"
+        ]
+      },
       "title": "Review",
       "type": "object"
     },

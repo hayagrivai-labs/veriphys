@@ -11,9 +11,9 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
-from typing import Annotated, Any, Literal, TypeVar
+from typing import Annotated, Any, Literal, Self, TypeVar
 
-from pydantic import Field, ValidationError
+from pydantic import Field, ValidationError, model_validator
 
 from veriphys.canonical import canonical_json, sha256_bytes
 from veriphys.contracts.digest import contract_digest
@@ -88,6 +88,14 @@ class CaseReview(StrictModel):
     expected_outcomes: ReviewState
     reviewers: tuple[Text, ...]
     notes: Text
+
+    @model_validator(mode="after")
+    def _name_the_reviewers(self) -> Self:
+        states = (self.assumptions, self.derivation, self.tolerances, self.oracle_provenance,
+                  self.expected_outcomes)  # fmt: skip
+        if "REVIEWED" in states and not self.reviewers:
+            raise ValueError("a reviewed item needs a named reviewer")
+        return self
 
 
 @dataclass(frozen=True)

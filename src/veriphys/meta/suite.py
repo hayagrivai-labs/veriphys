@@ -349,7 +349,9 @@ def _oracle_records() -> Iterable[MetaRecord]:
             for key in ("equations", "implementation", "libraries", "parameters", "conditions",
                         "tolerances"):  # fmt: skip
                 provenance[key] = [f"invented:{index}:{key}"]
-            provenance["review"] = {"status": "REVIEWED", "reviewers": ["invented"]}
+            provenance["review"] = {
+                "status": "REVIEWED", "reviewers": ["invented"], "reference": "invented",
+            }  # fmt: skip
         document["oracles"].append(copy)
         document["oracle_relationships"] = [
             {

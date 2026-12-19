@@ -6,9 +6,9 @@ text is never coerced. NaN and infinity are rejected everywhere.
 
 from __future__ import annotations
 
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 SCHEMA_NAME = "veriphys.contract"
 SCHEMA_VERSION = "1.0"
@@ -35,9 +35,25 @@ class StrictModel(BaseModel):
 class Review(StrictModel):
     """Human review state. It is separate from any technical independence analysis."""
 
+    model_config = ConfigDict(
+        json_schema_extra={
+            "if": {"properties": {"status": {"const": "REVIEWED"}}},
+            "then": {
+                "required": ["reviewers", "reference"],
+                "properties": {"reviewers": {"minItems": 1}, "reference": {"type": "string"}},
+            },
+        }
+    )
+
     status: Literal["NOT_REVIEWED", "REVIEWED"]
     reviewers: tuple[Text, ...] = ()
     reference: Text | None = None
+
+    @model_validator(mode="after")
+    def _name_the_review(self) -> Self:
+        if self.status == "REVIEWED" and not (self.reviewers and self.reference):
+            raise ValueError("REVIEWED needs at least one reviewer and a reference to the review")
+        return self
 
 
 class Metadata(StrictModel):
