@@ -58,7 +58,7 @@ No limit, seed, program or expected outcome of the benchmark corpus was changed.
 | R22 | Usage errors returned 2, the code for `INCONCLUSIVE`. | They return 64. | `test_cli.py` |
 | R23 | Log redaction missed common forms of credentials. | More patterns. Redaction stays a precaution. | `test_protocol.py` |
 | R24 | The published evaluation came from an earlier build. | The evaluation was repeated with the corrected code. | [results](../benchmarks/results.md) |
-| R25 | A page said that the sandbox had been tested before any such run existed. | The wording was corrected. | none |
+| R25 | A page said that the sandbox had been tested before any such run existed. | The wording was corrected, and the tests have since passed in CI. | none |
 | R26 | Some tests could not show what their names say. | The sandbox tests are stricter, and the meta-assurance suite needs the expected cause of a detection. CI also tests the oldest allowed dependencies. | `test_docker.py`, `test_meta_suite.py` |
 | R27 | In the example workflow, a pull request can weaken its own contract. | The [guide](../integrations/github-actions.md#who-may-change-the-contract) explains this and how to prevent it. | none |
 
@@ -71,7 +71,16 @@ No limit, seed, program or expected outcome of the benchmark corpus was changed.
 
 These trials used reduced plans without search.
 
-## What was not checked
+## Found after the review
+
+The first CI run on Linux, with a real Docker Engine, showed more faults. They were corrected before the repository became public.
+
+- A program that flooded its output could block the run, because VeriPhys stopped reading while it waited for the engine to stop the container.
+- The DOP853 oracle interpolated between its steps. Its largest error on the oscillator was 5e-9, far below the limit of 1e-6 but 500 times larger than at the end of a step. It
+  now ends a step at every sample.
+- Worker processes were forked on Linux although threads can be active. They are now started as new processes on every system.
+
+## What was not checked by the reviewer
 
 - Anything inside a real container, the build of the image, and the workflows on GitHub. The review took place on Windows without Docker.
 - The complete test suite, the complete benchmark and the slow tests.

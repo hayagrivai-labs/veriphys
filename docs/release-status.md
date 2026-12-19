@@ -13,7 +13,7 @@ This version is an alpha release. A version 1.0.0 needs everything in the first 
 
 - Two problem classes: initial value problems for ordinary differential equations, and 1-D diffusion with prescribed end values.
 - Evidence capsules are not signed. A complete, consistent forgery is found only by running the candidate again.
-- The sandbox tests run only in CI, with Docker Engine on GitHub's Ubuntu runners. Docker Desktop, Podman and rootless engines were not tested.
+- The sandbox tests pass in [CI](https://github.com/hayagrivai-labs/veriphys/actions/workflows/ci.yml), with Docker Engine on GitHub's Ubuntu runners. Docker Desktop, Podman and rootless engines were not tested.
 - The sandbox image exists for x86-64 in CI. Other architectures were not tested.
 - A correct heat solver with more than second order cannot get a `PASS` from the packaged case. See [the method](scientific-methods/heat-mms.md).
 - If a finite output is so large that a derived quantity overflows, a claim about that quantity is `INCONCLUSIVE` and not `FAIL`.

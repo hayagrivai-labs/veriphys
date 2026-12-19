@@ -57,5 +57,10 @@ engine that runs Linux containers. `multiprocessing` with shared memory does not
 
 ## Status of verification
 
-The tests in `tests/security/test_docker.py` run hostile programs in the real sandbox. They run in CI on GitHub's Ubuntu runners. The development machine for this release had
-no working Docker, so CI is the only place where they were executed. Rootless engines, Podman and Docker Desktop have not been tested.
+The tests in `tests/security/test_docker.py` run hostile programs in the real sandbox. They run and pass in [CI](https://github.com/hayagrivai-labs/veriphys/actions/workflows/ci.yml) on GitHub's
+Ubuntu runners with Docker Engine. The development machine for this release had no working Docker, so CI is the only place where they were executed. Rootless engines, Podman and
+Docker Desktop have not been tested.
+
+The first run in CI found a fault that no local test had shown: the engine cannot stop a container whose output nobody reads, and VeriPhys stopped reading while it waited for the
+engine. A program that flooded its output could therefore block a run until the timeouts of the Docker commands, and its container stayed behind. This is corrected, and
+`test_runners.py` now tests it without Docker as well.
