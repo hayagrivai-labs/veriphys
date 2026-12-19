@@ -1,47 +1,121 @@
 [build-system]
-requires = ["setuptools>=68", "wheel"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "veriphys"
-version = "0.1.0"
-description = "Open-source adversarial verification for scientific Python software."
+dynamic = ["version"]
+description = "Claim-scoped assurance for computational science: frozen verification plans, explicit oracle dependencies, counterexample search and replayable evidence."
 readme = "README.md"
 requires-python = ">=3.11"
-license = { text = "Apache-2.0" }
-authors = [{ name = "Hayagriv AI Labs" }]
-keywords = ["scientific-computing", "verification", "validation", "mutation-testing", "metamorphic-testing", "physics", "scientific-ml"]
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+authors = [{ name = "Alok Pandey" }, { name = "HayagrivAI Labs" }]
+keywords = ["scientific-computing", "verification", "mutation-testing", "metamorphic-testing", "reproducibility"]
 classifiers = [
   "Development Status :: 3 - Alpha",
-  "License :: OSI Approved :: Apache Software License",
+  "Intended Audience :: Science/Research",
+  "Operating System :: OS Independent",
   "Programming Language :: Python :: 3",
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
   "Topic :: Scientific/Engineering",
   "Topic :: Software Development :: Testing",
+  "Typing :: Typed",
 ]
-dependencies = ["numpy>=1.26", "scipy>=1.11"]
+dependencies = [
+  "jinja2>=3.1.6",
+  "numpy>=1.26",
+  "pint>=0.24",
+  "pydantic>=2.8",
+  "pyyaml>=6.0.1",
+  "scipy>=1.12",
+  "sympy>=1.12",
+]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "ruff>=0.6", "mypy>=1.10"]
+dev = [
+  "build>=1.2",
+  "hypothesis>=6.100",
+  "jsonschema>=4.21",
+  "mypy>=1.11",
+  "pytest>=8",
+  "pytest-cov>=5",
+  "ruff>=0.9",
+  "twine>=6",
+  "types-PyYAML",
+]
 
 [project.scripts]
-veriphys = "veriphys.cli:main"
+veriphys = "veriphys.cli.main:main"
+
+[project.urls]
+Repository = "https://github.com/hayagrivai-labs/veriphys"
+Issues = "https://github.com/hayagrivai-labs/veriphys/issues"
+
+[tool.setuptools.dynamic]
+version = { attr = "veriphys._version.__version__" }
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-veriphys = ["py.typed"]
+veriphys = [
+  "py.typed",
+  "schemas/*.json",
+  "reporting/templates/*.j2",
+  "runners/image/*",
+  "benchmarks/corpus/**/*",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-ra"
+addopts = "-ra --strict-markers"
+markers = [
+  "docker: needs a working Docker Engine and the built runner image",
+  "slow: runs a full benchmark suite",
+]
+
+[tool.coverage.run]
+branch = true
+source = ["veriphys"]
+omit = ["*/benchmarks/corpus/*"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
 
 [tool.ruff]
 line-length = 100
 target-version = "py311"
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "B", "UP", "SIM"]
+select = ["E", "F", "I", "B", "UP", "SIM", "S", "RUF", "PTH", "C4", "RET"]
+ignore = [
+  "S101", # asserts are used in tests only; see per-file ignores
+  "RUF002", "RUF003",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S", "RUF012"]
+"src/veriphys/benchmarks/corpus/**" = ["S"]
+# Copied into the sandbox image on its own, so it stays close to the operating system interface.
+"src/veriphys/runners/harness.py" = ["PTH", "SIM105"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+packages = ["veriphys"]
+exclude = ["benchmarks/corpus/"]
+plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = ["scipy.*", "sympy.*", "pint.*"]
+ignore_missing_imports = true
+follow_imports = "skip"
+
+[[tool.mypy.overrides]]
+# Standalone POSIX script; it also has to type-check on Windows, where fork does not exist.
+module = ["veriphys.runners.harness"]
+disable_error_code = ["attr-defined", "type-arg", "no-untyped-def", "assignment"]
