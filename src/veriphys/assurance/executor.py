@@ -7,7 +7,7 @@ evidence to a plan but has no operation that removes or relaxes a check.
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from typing import Annotated, Any, Literal, cast
 
@@ -20,7 +20,7 @@ from veriphys.contracts.models import Contract, Identifier, StrictModel, Symbol,
 from veriphys.contracts.parser import parse_document
 from veriphys.errors import ContractError, PlanIntegrityError, RunnerError
 from veriphys.obligations.compiler import INTERFACE_CLAIM, implicit_claim
-from veriphys.oracles.registry import build_oracles
+from veriphys.oracles.registry import OracleEvaluator, build_oracles
 from veriphys.planning.models import FrozenPlan, PlannedCheck
 from veriphys.problems import CasePoint, build_problem, require_inside
 from veriphys.reporting.models import (
@@ -89,6 +89,7 @@ class PlanExecutor:
         plan: FrozenPlan,
         runner: RunnerBackend,
         candidate_digest: str = "sha256:none",
+        oracles: Mapping[str, OracleEvaluator] | None = None,
     ) -> None:
         self.contract = contract
         self.plan = plan
@@ -96,7 +97,8 @@ class PlanExecutor:
         self.problem = build_problem(contract)
         self.claims = {claim.id: claim for claim in contract.claims}
         self.claims[INTERFACE_CLAIM] = implicit_claim()
-        self.oracles = build_oracles(contract, self.problem)
+        # Evaluators only cache reference values, so runs of one contract may share them.
+        self.oracles = oracles if oracles is not None else build_oracles(contract, self.problem)
         self.session = ExecutionSession(
             runner, max_cases=plan.budgets.max_cases, max_seconds=plan.budgets.max_seconds
         )

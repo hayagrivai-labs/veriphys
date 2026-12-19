@@ -230,6 +230,8 @@ class DockerRunner(RunnerBackend):
         self.candidate = candidate
         self.plan_json = plan_json
         self.limits = SandboxLimits.from_policy(policy)
+        # Cases that all use their full time still fit into the time limit of one container.
+        self.batch_size = max(1, int(policy.batch_seconds // policy.case_seconds))
         self.engine = daemon_information()
         self.image = resolve_image(image)
 
@@ -249,6 +251,7 @@ class DockerRunner(RunnerBackend):
                 "pids": PIDS_LIMIT,
                 "case_seconds": self.limits.case_seconds,
                 "batch_seconds": self.limits.batch_seconds,
+                "cases_per_container": self.batch_size,
                 "max_output_bytes": self.limits.max_output_bytes,
             },
         )

@@ -67,6 +67,9 @@ class RunnerBackend(ABC):
     """Executes requests. Infrastructure problems raise ``RunnerError``; a candidate's own
     failures are returned as outcomes."""
 
+    #: Largest number of requests per call of :meth:`execute`, or ``None`` for no limit.
+    batch_size: int | None = None
+
     def __init__(self) -> None:
         self.logs: list[BatchLog] = []
 
@@ -114,12 +117,14 @@ class ExecutionSession:
             skipped[request.digest] = ExecutionOutcome(
                 request.digest, "NOT_EXECUTED", None, "the case or time budget is exhausted"
             )
-        if allowed:
-            outcomes = self.runner.execute(allowed)
+        size = self.runner.batch_size or max(1, len(allowed))
+        for start in range(0, len(allowed), size):
+            part = allowed[start : start + size]
+            outcomes = self.runner.execute(part)
             name = f"batch-{self._batches:04d}"
             self._batches += 1
-            self.executed += len(allowed)
-            for request, outcome in zip(allowed, outcomes, strict=True):
+            self.executed += len(part)
+            for request, outcome in zip(part, outcomes, strict=True):
                 if outcome.status == "NOT_EXECUTED":
                     skipped[request.digest] = outcome
                 else:

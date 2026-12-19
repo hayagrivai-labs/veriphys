@@ -123,6 +123,11 @@ def read_npz_array(data: bytes, max_bytes: int) -> NDArray[Any]:
         raise ProtocolError(f"unreadable NPZ payload: {type(exc).__name__}") from exc
     if len(raw) > max_bytes:
         raise ProtocolError("array is larger than the output limit")
+    return read_npy(raw)
+
+
+def read_npy(raw: bytes) -> NDArray[Any]:
+    """Read one NPY payload without pickle, after comparing its header with its length."""
     buffer = io.BytesIO(raw)
     try:
         if npy_format.read_magic(buffer) != (1, 0):

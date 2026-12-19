@@ -171,7 +171,7 @@ class OracleEvaluator:
             values = self._compute(request)
             if values.shape != request.shape or not np.isfinite(values).all():
                 raise ContractError(f"oracle {self.oracle.id!r} is not finite on the domain")
-            if len(self._cache) >= 256:
+            if len(self._cache) >= 1024:
                 self._cache.clear()
             self._cache[key] = values
         return self._cache[key]

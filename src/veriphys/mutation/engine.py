@@ -4,15 +4,23 @@ from __future__ import annotations
 
 import time
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 
 from veriphys.assurance.executor import PlanExecutor
 from veriphys.contracts.models import Contract
 from veriphys.errors import VeriPhysError
 from veriphys.mutation.operators import generate_mutants
+from veriphys.oracles.registry import OracleEvaluator, build_oracles
 from veriphys.planning.models import FrozenPlan
 from veriphys.problems import build_problem
-from veriphys.reporting.models import MutantRecord, MutantStatus, MutationSummary, overall_status
+from veriphys.reporting.models import (
+    CheckRecord,
+    MutantRecord,
+    MutantStatus,
+    MutationSummary,
+    overall_status,
+)
 from veriphys.runners.base import RunnerBackend
 from veriphys.runners.local import ModelRunner
 
@@ -25,6 +33,17 @@ NOTE = (
 METHOD_SPECIFIC = frozenset({"convergence_order"})
 
 
+@dataclass(frozen=True)
+class Judgement:
+    """What a frozen plan says about one defective program or model."""
+
+    status: MutantStatus
+    killed_by: tuple[str, ...]
+    evidence: str
+    stage: str
+    records: tuple[CheckRecord, ...] = ()
+
+
 def judge(
     contract: Contract,
     plan: FrozenPlan,
@@ -32,35 +51,47 @@ def judge(
     *,
     search: bool,
     skip_kinds: frozenset[str] = frozenset(),
-) -> tuple[MutantStatus, tuple[str, ...], str]:
-    """Apply a frozen plan to one defective program or model.
-
-    Search runs only when the fixed checks do not already detect the defect.
-    """
+    oracles: Mapping[str, OracleEvaluator] | None = None,
+) -> Judgement:
+    """Apply a frozen plan. Search runs only when the fixed checks do not detect the defect."""
+    executor = PlanExecutor(contract, plan, runner, oracles=oracles)
+    stage = "fixed"
     for with_search in (False, True) if search else (False,):
-        executor = PlanExecutor(contract, plan, runner)
+        stage = "search" if with_search else "fixed"
         records = executor.run(search=with_search, minimise=False, skip_kinds=skip_kinds)
         obligations = [item for item in executor.obligations(records) if item.check_ids]
         killers = tuple(item.id for item in obligations if item.required and item.status == "FAIL")
         if killers:
             first = next(r for r in records if r.status == "FAIL" and r.obligation_id in killers)
-            return "KILLED", killers, first.summary
-    outcomes = {outcome.status for _, outcome in executor.session.records.values()}
+            return Judgement("KILLED", killers, first.summary, stage, tuple(records))
+        if executor.runner_error or any(not o.ok for _, o in executor.session.records.values()):
+            break
+
+    def result(status: MutantStatus, evidence: str) -> Judgement:
+        return Judgement(status, (), evidence, stage, tuple(records))
+
+    outcomes = {outcome.status: outcome for _, outcome in executor.session.records.values()}
     if executor.runner_error:
-        return "ERROR", (), executor.runner_error
+        return result("ERROR", executor.runner_error)
+    if "LOAD_ERROR" in outcomes:
+        return result("INVALID", f"the program cannot be loaded: {outcomes['LOAD_ERROR'].message}")
     if "TIMEOUT" in outcomes:
-        return "TIMEOUT", (), "the program did not finish within its time limit"
+        return result("TIMEOUT", "the program did not finish within its time limit")
     # Without search, a search check is NOT_RUN by request and says nothing about the mutant.
-    relevant = [r for r in records if with_search or r.mode != "search"]
     required = {item.id for item in obligations if item.required}
     undecided = [
-        r for r in relevant if r.required and r.obligation_id in required and r.status != "PASS"
+        record
+        for record in records
+        if record.required
+        and record.obligation_id in required
+        and record.status != "PASS"
+        and (with_search or record.mode != "search")
     ]
     if undecided:
-        return "INCONCLUSIVE", (), undecided[0].reason or undecided[0].summary
+        return result("INCONCLUSIVE", undecided[0].reason or undecided[0].summary)
     if with_search and overall_status(obligations) != "PASS":
-        return "INCONCLUSIVE", (), "required evidence is missing"
-    return "SURVIVED", (), "every required check passed"
+        return result("INCONCLUSIVE", "required evidence is missing")
+    return result("SURVIVED", "every required check passed")
 
 
 def summarise(
@@ -96,33 +127,37 @@ def run_model_mutants(contract: Contract, plan: FrozenPlan) -> MutationSummary:
     limit = plan.budgets.max_mutants
     if limit == 0:
         return summarise([], reason="the contract sets max_mutants to 0")
-    mutants = generate_mutants(build_problem(contract))
+    problem = build_problem(contract)
+    mutants = generate_mutants(problem)
+    oracles = build_oracles(contract, problem)
     deadline = time.monotonic() + plan.budgets.max_seconds
     records: list[MutantRecord] = []
     for mutant in mutants[:limit]:
         if time.monotonic() > deadline:
             break
-        status: MutantStatus
-        killers: tuple[str, ...]
         if mutant.equivalent is not None:
-            status, killers, evidence = "EQUIVALENT_CANDIDATE", (), mutant.equivalent
+            result = Judgement("EQUIVALENT_CANDIDATE", (), mutant.equivalent, "symbolic")
         else:
-            runner = ModelRunner(mutant.function, mutant.id)
             try:
-                status, killers, evidence = judge(
-                    contract, plan, runner, search=plan.search.enabled, skip_kinds=METHOD_SPECIFIC
+                result = judge(
+                    contract,
+                    plan,
+                    ModelRunner(mutant.function, mutant.id),
+                    search=plan.search.enabled,
+                    skip_kinds=METHOD_SPECIFIC,
+                    oracles=oracles,
                 )
             except VeriPhysError as exc:
-                status, killers, evidence = "INVALID", (), f"{type(exc).__name__}: {exc}"
+                result = Judgement("INVALID", (), f"{type(exc).__name__}: {exc}", "fixed")
         records.append(
             MutantRecord(
                 id=mutant.id,
                 operator=mutant.operator,
                 description=mutant.description,
                 level="model",
-                status=status,
-                killed_by=killers,
-                evidence=evidence,
+                status=result.status,
+                killed_by=result.killed_by,
+                evidence=result.evidence,
             )
         )
     missed = len(mutants) - len(records)
