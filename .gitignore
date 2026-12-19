@@ -1,11 +1,29 @@
+# Python
 __pycache__/
 *.py[cod]
-.pytest_cache/
-.ruff_cache/
-.mypy_cache/
-.venv/
-venv/
+*.egg-info/
 build/
 dist/
-*.egg-info/
+
+# Environments and secrets
+.venv/
+venv/
+.env
+.env.*
+
+# Tools
+.coverage
+.coverage.*
+coverage.json
+coverage.xml
+htmlcov/
+.hypothesis/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+
+# Results of local runs
 reports/
+evidence/
+*.vpe
+*.sciproof.json

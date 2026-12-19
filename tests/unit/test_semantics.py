@@ -1,7 +1,7 @@
 """Every way in which a well-formed contract can be wrong must have its own diagnostic."""
 
 import pytest
-from support import FIXTURES, contract_of, edit, errors
+from support import EXAMPLES, contract_of, edit, errors
 
 from veriphys.contracts.parser import read_contract
 from veriphys.contracts.semantics import require_valid, validate_contract
@@ -31,7 +31,7 @@ def test_packaged_contracts_are_valid(name):
 
 
 def test_fixture_contract_is_valid():
-    assert errors(read_contract(FIXTURES / "logistic.yaml")) == set()
+    assert errors(read_contract(EXAMPLES / "contracts" / "logistic.yaml")) == set()
 
 
 CASES = [

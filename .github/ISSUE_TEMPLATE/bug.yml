@@ -1,0 +1,21 @@
+name: Bug
+description: VeriPhys crashes, gives a wrong verdict or contradicts its documentation
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations: {required: true}
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps
+      description: The commands, and the smallest contract and candidate that show the problem.
+    validations: {required: true}
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Output of `veriphys doctor`
+      render: text
+    validations: {required: true}

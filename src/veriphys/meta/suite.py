@@ -41,9 +41,9 @@ from veriphys.reporting.models import (
     CandidateIdentity,
     MetaRecord,
     MetaSummary,
+    Report,
     Status,
     combine,
-    report_from_json,
 )
 from veriphys.runners.local import ModelRunner
 from veriphys.runners.protocol import ExecutionRequest, FloatArray
@@ -483,7 +483,8 @@ def _forge(files: Mapping[str, bytes], change: Callable[[dict[str, Any]], None])
     """Edit the report and recompute every checksum, manifest entry and graph that depends on it."""
     document = load_json(files[cap.REPORT].decode())
     change(document)
-    report = report_from_json(canonical_json(document))
+    # Parsed without the consistency check: the capsule reader has to find the forgery.
+    report = Report.model_validate_json(canonical_json(document))
     updated = {
         **files,
         cap.REPORT: report.to_json(),

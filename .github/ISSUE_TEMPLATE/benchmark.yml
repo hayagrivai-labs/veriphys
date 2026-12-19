@@ -1,0 +1,29 @@
+name: Benchmark proposal or scientific dispute
+description: Propose a case, or question a derivation, a limit or an expected outcome
+labels: [benchmark]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem, assumptions and domain of validity
+    validations: {required: true}
+  - type: textarea
+    id: reference
+    attributes:
+      label: Reference
+      description: Where does the expected result come from? What does it share with the programs under test?
+    validations: {required: true}
+  - type: textarea
+    id: limits
+    attributes:
+      label: Limits and their derivation
+    validations: {required: true}
+  - type: textarea
+    id: defects
+    attributes:
+      label: Defects that the case should detect, and defects that it will miss
+  - type: input
+    id: licence
+    attributes:
+      label: Origin and licence of all material
+    validations: {required: true}

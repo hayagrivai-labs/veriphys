@@ -19,7 +19,7 @@ from veriphys.reporting.models import CandidateIdentity, CheckRecord, Report
 from veriphys.runners.candidate import CandidateSource
 from veriphys.runners.local import TrustedPackageRunner
 
-FIXTURES = Path(__file__).parent / "fixtures"
+EXAMPLES = Path(__file__).parents[1] / "examples"
 
 
 def contract_of(case: str) -> Contract:

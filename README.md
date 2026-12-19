@@ -1,72 +1,101 @@
 # VeriPhys
 
-**Open-source adversarial verification for scientific Python software.**
+VeriPhys checks whether a scientific program does what a written contract claims. You state the equation, the input range, the claims and the limits. VeriPhys
+freezes a list of checks from that contract before it sees your program. Then it runs the program in a sandbox, looks for inputs at which a claim fails,
+and stores the evidence in a file that others can verify and replay.
 
-VeriPhys is an experimental assurance harness from **Hayagriv AI Labs**. It is designed to test scientific software against declared mathematical contracts, independent references, physical/numerical properties, and scientifically meaningful defect mutations.
+It handles initial value problems for ordinary differential equations and 1-D diffusion with a manufactured solution.
 
-> **Status: 0.1.0 starter.** This is a working prototype for one damped-oscillator benchmark, not a general-purpose certification system.
+> **Alpha version, 1.0.0a1.** No domain expert outside the project has reviewed the benchmark cases. The [release status](docs/release-status.md) lists what is missing for 1.0.0.
 
-## Why VeriPhys exists
+## Install
 
-A scientific program can run, produce plausible plots and reproduce the same answer while still implementing the wrong equation. VeriPhys explores a stricter question: **do the tests actually detect scientifically meaningful errors in the implementation, and have the reference answers and tolerances themselves been checked?**
-
-VeriPhys is designed to complement [SciProof](https://github.com/hayagrivai-labs/sciproof): SciProof records integrity, execution/reproducibility evidence and numeric output comparisons; VeriPhys adds domain-specific scientific tests. It does not duplicate SciProof's provenance layer.
-
-## Quick start
+Python 3.11 to 3.13. The package is not on PyPI.
 
 ```bash
-python -m venv .venv
-# Windows PowerShell: .venv\\Scripts\\Activate.ps1
-# macOS/Linux: source .venv/bin/activate
-python -m pip install -e ".[dev]"
-veriphys demo --quiet
-pytest -q
+python -m pip install "veriphys @ git+https://github.com/hayagrivai-labs/veriphys"
 ```
 
-Expected demonstration summary:
-
-```text
-Baseline: PASS
-Mutants detected: 5/5
-Mutation score: 100.0%
-```
-
-The mutation score applies only to the five explicit, non-equivalent mutants in this one benchmark. It is not a general score for scientific correctness.
-
-Write the full report:
+Candidates run only in Docker, with an engine for Linux containers. Everything else works without it.
 
 ```bash
-veriphys demo --json reports/oscillator.json
+veriphys runner build-image
+veriphys doctor
 ```
 
-## Current case
+## Use
 
-The starter uses the underdamped linear oscillator:
+```bash
+veriphys init demo
+cd demo
+veriphys plan contract.yaml --out plan.json
+veriphys run contract.yaml --plan plan.json --candidate candidate.py:solve --evidence run.vpe --report report.html
+veriphys evidence verify run.vpe
+veriphys evidence replay run.vpe
+```
 
-\[
- m\ddot{x}+c\dot{x}+kx=0.
-\]
+The [tutorial](docs/tutorial.md) goes through these steps and then breaks the program. To judge numbers from a model that cannot run in the sandbox, use
+[supplied predictions](docs/integrations/predictions.md).
 
-The reference solution is computed independently in closed form. The checks include maximum state error, non-increase of mechanical energy under non-negative viscous damping, and a metamorphic relation: scaling mass, stiffness and damping by the same positive factor must leave the trajectory unchanged.
+## What a result means
 
-The mutation suite includes a reversed restoring-force sign, omitted restoring force, doubled stiffness, reversed damping sign and omitted damping.
+| Result | Exit code | Meaning |
+|---|---|---|
+| `PASS` | 0 | every required claim held at all tested inputs |
+| `FAIL` | 1 | a required claim is contradicted; the report shows an input |
+| `INCONCLUSIVE`, `NOT_RUN` | 2 | no decision was possible |
+| `ERROR` | 3 | the infrastructure failed, for example no sandbox |
 
-## What this project is — and is not
+`PASS` is not a proof. It covers the stated claims, at the tested points, with the stated limits. It does not show that the equation describes nature, and VeriPhys does
+not certify anything.
 
-- It is a deterministic scientific testing harness.
-- It is not a physics simulator, general theorem prover, automatic certification system or universal truth detector.
-- It does not yet parse arbitrary source code or mutate arbitrary ASTs.
-- It does not yet support PDE, quantum or CFD contracts.
-- LLMs are not trusted to grade their own outputs. Future LLM-generated test proposals must be checked against independently validated cases.
+## How it works
 
-## Relationship to SciProof
+- **Contract.** A YAML or JSON file with units, domains, claims, limits with reasons, and the origin of every reference.
+- **Frozen plan.** The planner accepts a contract and nothing else. The plan is refused if an accurate solution of the contract's own equations would not pass it.
+- **Checks.** Comparison with references, residuals, conserved or monotone quantities, initial and boundary data, symmetry relations, order of convergence, parameter sensitivity and bounds.
+- **Oracle graph.** It records what the references share. Two references that use the same formula are not presented as independent. Missing information counts as unknown.
+- **Search.** Further inputs are tried near the weakest points. A violation is simplified and run again.
+- **Mutation analysis.** The same checks are applied to defective versions of the model, to show what they can detect.
+- **Meta-assurance.** Defects are put into VeriPhys itself, to show that its own controls notice them.
 
-Use SciProof for experiment capture, hashes, environment information, opt-in reruns, evidence manifests, paper-number checking and integrity verification. VeriPhys generates scientific checks and reports. An integration can run VeriPhys under `sciproof capture -- ...` and preserve the resulting report as a declared output. Do not treat a SciProof `PASS` as scientific validity; its documentation explicitly distinguishes reproducibility from correctness.
+No language model takes part in a verdict, and no check needs the network.
 
-## Licence
+## Benchmark
 
-Apache-2.0. See `LICENSE`.
+Corpus 1.0.0 has 12 correct programs and 66 programs with a seeded defect. The expected outcome of each was committed before the first evaluation.
 
-## Prior art
+| Suite | Correct programs accepted | Seeded defects detected | Excluded as equivalent |
+|---|---|---|---|
+| `ode-core` | 9 of 9 | 44 of 45 | 3 |
+| `pde-mms-1d` | 3 of 3 | 16 of 17 | 1 |
 
-Read [`docs/COMPETITIVE_POSITIONING.md`](docs/COMPETITIVE_POSITIONING.md) before making novelty claims. Scientific mutation testing, metamorphic testing, physics fuzzing, reference-solution suites, physics residual auditing and paper/code verification all have prior art. The product hypothesis is their carefully scoped integration with contract-bound oracle assurance and measured mutation sensitivity—not the invention of those techniques.
+The authors of VeriPhys wrote the checks, the defects and the expectations, so these counts do not predict how it performs on other programs. A comparison with a reference alone
+detects 53 of the 60. See the [full results](docs/benchmarks/results.md) and the [protocol](docs/benchmarks/protocol.md).
+
+## Documentation
+
+- [Tutorial](docs/tutorial.md), [command line](docs/cli.md), [contract reference](docs/contracts/reference.md)
+- Methods: [validators](docs/scientific-methods/validators.md), [search and mutation](docs/scientific-methods/search-and-mutation.md), [meta-assurance](docs/scientific-methods/meta-assurance.md)
+- [Architecture](docs/architecture/overview.md), [extensions](docs/architecture/plugins.md), [decisions](docs/adr/README.md)
+- [Threat model](docs/security/threat-model.md), [sandbox](docs/security/sandbox.md)
+- Integrations: [GitHub Actions](docs/integrations/github-actions.md), [SciProof](docs/integrations/sciproof.md), [predictions](docs/integrations/predictions.md)
+- [Prior art](docs/research/PRIOR_ART.md)
+
+## Python
+
+```python
+import veriphys
+
+contract = veriphys.load_contract("contract.yaml")
+plan = veriphys.create_plan(contract)
+result = veriphys.run_assurance(contract, plan, "candidate.py:solve", evidence_path="run.vpe")
+print(result.report.overall_status)
+```
+
+## Take part
+
+Reviewers with knowledge of numerical methods are especially welcome. See [CONTRIBUTING](CONTRIBUTING.md), [GOVERNANCE](GOVERNANCE.md) and the [code of conduct](CODE_OF_CONDUCT.md).
+Report vulnerabilities in private as described in [SECURITY](SECURITY.md).
+
+Apache License 2.0. Cite with [CITATION.cff](CITATION.cff).

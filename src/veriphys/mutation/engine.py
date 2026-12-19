@@ -14,8 +14,8 @@ from veriphys.contracts.digest import canonical_contract
 from veriphys.contracts.models import Contract
 from veriphys.contracts.parser import load_json, parse_contract_data
 from veriphys.errors import VeriPhysError
-from veriphys.mutation.operators import ModelMutant, generate_mutants
-from veriphys.oracles.registry import OracleEvaluator, build_oracles
+from veriphys.mutation.operators import ModelMutant, generate_mutants, has_added_operators
+from veriphys.oracles.registry import OracleEvaluator, build_oracles, has_added_oracles
 from veriphys.planning.models import FrozenPlan, plan_from_json
 from veriphys.problems import build_problem
 from veriphys.reporting.models import (
@@ -27,6 +27,7 @@ from veriphys.reporting.models import (
 )
 from veriphys.runners.base import RunnerBackend
 from veriphys.runners.local import ModelRunner
+from veriphys.validators.registry import has_added_validators
 
 NOTE = (
     "The score is killed / (killed + survived) over the listed, reviewed defects only. Equivalent, "
@@ -173,7 +174,9 @@ def _judge_in_worker(contract: bytes, plan: bytes, index: int) -> MutantRecord:
 
 def _judged(bench: _Bench, count: int, jobs: int, deadline: float) -> Iterator[MutantRecord]:
     """Yield records in order until the time budget is used up."""
-    if jobs == 1 or count < 2:
+    # A new process knows only the packaged plugins, so added ones need this process.
+    added = has_added_operators() or has_added_oracles() or has_added_validators()
+    if jobs == 1 or count < 2 or added:
         for mutant in bench.mutants[:count]:
             if time.monotonic() > deadline:
                 return

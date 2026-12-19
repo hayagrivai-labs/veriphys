@@ -1,20 +1,126 @@
 name: CI
+
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  test:
-    runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        python-version: ["3.11", "3.12", "3.13"]
+  quality:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: ${{ matrix.python-version }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: {python-version: "3.12", cache: pip}
       - run: python -m pip install -e ".[dev]"
+      - run: ruff format --check .
       - run: ruff check .
-      - run: pytest -q
-      - run: veriphys demo --quiet
+      - run: mypy
+      - run: python scripts/generate.py --check
+      - run: python scripts/check_docs.py
+
+  tests:
+    name: tests (${{ matrix.os }}, ${{ matrix.python }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04]
+        python: ["3.11", "3.12", "3.13"]
+        include:
+          - {os: windows-2025, python: "3.12"}
+          - {os: macos-15, python: "3.13"}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: {python-version: "${{ matrix.python }}", cache: pip}
+      - run: python -m pip install -e ".[dev]" sciproof==0.8.0
+      - run: pytest -n auto -m "not slow and not docker"
+
+  sandbox:
+    name: Docker sandbox and coverage
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      VERIPHYS_REQUIRE_DOCKER: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: {python-version: "3.12", cache: pip}
+      - run: python -m pip install -e ".[dev]" sciproof==0.8.0
+      - run: veriphys runner build-image
+      - run: veriphys doctor
+      - name: Hostile programs in the real sandbox
+        run: pytest -m docker -v
+      - name: Complete example
+        run: |
+          veriphys run examples/contracts/logistic.yaml --candidate examples/candidates/logistic_rk4.py:solve \
+            --evidence evidence/pass.vpe --report evidence/pass.html
+          veriphys evidence verify evidence/pass.vpe
+          veriphys evidence replay evidence/pass.vpe --candidate examples/candidates/logistic_rk4.py:solve
+          status=0
+          veriphys run examples/contracts/logistic.yaml --candidate examples/candidates/logistic_fixed_capacity.py:solve \
+            --evidence evidence/fail.vpe --report evidence/fail.html --no-mutation --no-meta || status=$?
+          test "$status" -eq 1
+      - name: Coverage
+        run: pytest -n auto -m "not slow" --cov --cov-report=term --cov-fail-under=85
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: {name: example-evidence, path: evidence/, if-no-files-found: warn}
+
+  benchmark:
+    name: benchmark (${{ matrix.suite }})
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [ode-core, pde-mms-1d]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: {python-version: "3.12", cache: pip}
+      - run: python -m pip install -e .
+      - run: veriphys runner build-image
+      # The command fails if an outcome differs from the preregistered one.
+      - run: veriphys benchmark run ${{ matrix.suite }} --runner docker --jobs 4 --out ${{ matrix.suite }}.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: {name: "benchmark-${{ matrix.suite }}", path: "${{ matrix.suite }}.json", if-no-files-found: warn}
+
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: {python-version: "3.12", cache: pip}
+      - run: python -m pip install build twine
+      - run: python -m build
+      - run: twine check --strict dist/*
+      - name: Use the wheel in a new environment
+        run: |
+          python -m venv /tmp/fresh
+          /tmp/fresh/bin/python -m pip install dist/*.whl
+          cd /tmp
+          fresh/bin/veriphys --version
+          fresh/bin/veriphys init demo
+          fresh/bin/veriphys plan demo/contract.yaml --out demo/plan.json
+          fresh/bin/veriphys benchmark run ode-core --case exponential-decay --jobs 4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: {name: packages, path: dist/}

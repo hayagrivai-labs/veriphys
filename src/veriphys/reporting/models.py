@@ -282,12 +282,14 @@ def claim_status(required: bool, obligations: Iterable[ObligationRecord]) -> Sta
 
 
 def report_from_json(data: bytes) -> Report:
-    """Read a report without trusting its verdicts. Call :func:`check_consistency` afterwards."""
+    """Read a report. One whose verdicts do not follow from its own checks is refused."""
     try:
-        return Report.model_validate_json(canonical_json(load_json(data.decode("utf-8"))))
+        report = Report.model_validate_json(canonical_json(load_json(data.decode("utf-8"))))
     except (UnicodeDecodeError, ContractError) as exc:
         raise ReportError(f"report is not readable: {exc}") from exc
     except ValidationError as exc:
         first = exc.errors(include_url=False, include_input=False)[0]
         where = ".".join(str(part) for part in first["loc"])
         raise ReportError(f"report does not match its schema at {where}: {first['msg']}") from exc
+    check_consistency(report)
+    return report

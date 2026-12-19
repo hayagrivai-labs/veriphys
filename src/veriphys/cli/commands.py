@@ -33,7 +33,7 @@ from veriphys.meta.suite import run_meta_suite
 from veriphys.planning.models import FrozenPlan
 from veriphys.planning.planner import create_plan, verifier_digest
 from veriphys.planning.qualification import require_qualified
-from veriphys.reporting.html import render_html
+from veriphys.reporting.export import EXPORTERS
 from veriphys.reporting.models import Report, report_from_json
 from veriphys.runners.candidate import load_candidate
 from veriphys.runners.docker import (
@@ -171,7 +171,7 @@ def _finish(result: AssuranceResult, arguments: Namespace) -> int:
     if result.evidence_path is not None:
         print(f"evidence: {result.evidence_path}")
     if arguments.report:
-        _write(arguments.report, render_html(result.report).encode("utf-8"))
+        _write(arguments.report, EXPORTERS["html"].export(result.report))
         print(f"report: {arguments.report}")
     return result.exit_code
 
@@ -295,8 +295,7 @@ def report(arguments: Namespace) -> int:
         document = report_from_json(_read(arguments.source))
     else:
         raise ReportError("the source must be a capsule (.vpe) or a report (.json)")
-    html = arguments.format == "html"
-    _write(arguments.out, render_html(document).encode("utf-8") if html else document.to_json())
+    _write(arguments.out, EXPORTERS[arguments.format].export(document))
     print(f"recorded verdict {document.overall_status}, written to {arguments.out}")
     return 0
 

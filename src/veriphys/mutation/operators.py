@@ -29,6 +29,7 @@ from veriphys.contracts.expressions import (
     to_sympy,
     to_text,
 )
+from veriphys.errors import PlanError
 from veriphys.problems import DiffusionProblem, OdeSystem, ProblemView
 from veriphys.problems.solvers import (
     SolverFailure,
@@ -348,7 +349,7 @@ class DiffusionDefect(MutationOperator):
         ]  # fmt: skip
 
 
-OPERATORS: tuple[MutationOperator, ...] = (
+_PACKAGED: tuple[MutationOperator, ...] = (
     FlipTermSign(),
     OmitTerm(),
     ScaleTerm(),
@@ -359,6 +360,18 @@ OPERATORS: tuple[MutationOperator, ...] = (
     CoarseIntegration(),
     DiffusionDefect(),
 )
+OPERATORS: list[MutationOperator] = list(_PACKAGED)
+
+
+def register_operator(operator: MutationOperator) -> None:
+    """Add a family of defects. An id can be used only once."""
+    if operator.id in {item.id for item in OPERATORS}:
+        raise PlanError(f"an operator named {operator.id!r} is already registered")
+    OPERATORS.append(operator)
+
+
+def has_added_operators() -> bool:
+    return len(OPERATORS) > len(_PACKAGED)
 
 
 def generate_mutants(problem: ProblemView) -> list[ModelMutant]:

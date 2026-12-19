@@ -188,7 +188,7 @@ def test_benchmark_commands(tmp_path, capsys):
 
 def test_schema_command(capsys):
     assert main(["schema", "contract"]) == 0
-    assert json.loads(capsys.readouterr().out)["title"] == "Contract"
+    assert json.loads(capsys.readouterr().out)["title"] == "VeriPhys scientific contract 1.0"
 
 
 # -- predictions --------------------------------------------------------------------------------

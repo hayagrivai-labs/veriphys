@@ -1,0 +1,51 @@
+# Judge a solver against its contract on every change. See docs/integrations/github-actions.md.
+name: Scientific assurance
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  CONTRACT: contract.yaml
+  CANDIDATE: candidate.py:solve
+
+jobs:
+  assure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install VeriPhys
+        # Replace COMMIT with the full SHA of the version you reviewed.
+        run: python -m pip install "veriphys @ git+https://github.com/hayagrivai-labs/veriphys@COMMIT"
+      - name: Validate the contract and freeze the plan
+        run: |
+          veriphys contract validate "$CONTRACT"
+          veriphys plan "$CONTRACT" --out plan.json
+      - name: Build the sandbox image
+        run: |
+          veriphys runner build-image
+          veriphys doctor
+      - name: Judge the candidate
+        # Every exit code except 0 fails the job, including 2 (INCONCLUSIVE).
+        run: |
+          veriphys run "$CONTRACT" --plan plan.json --candidate "$CANDIDATE" \
+            --evidence evidence/run.vpe --report evidence/report.html
+      - name: Keep the evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: veriphys-evidence
+          path: |
+            plan.json
+            evidence/
+          if-no-files-found: warn

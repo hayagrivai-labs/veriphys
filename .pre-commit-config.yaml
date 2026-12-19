@@ -1,0 +1,13 @@
+# Uses the tools from the development environment, so versions match CI.
+repos:
+  - repo: local
+    hooks:
+      - {id: ruff-format, name: ruff format, entry: ruff format, language: system, types_or: [python, pyi]}
+      - {id: ruff-check, name: ruff check, entry: ruff check, language: system, types_or: [python, pyi]}
+      - {id: mypy, name: mypy, entry: mypy, language: system, pass_filenames: false, files: ^src/}
+      - id: generated
+        name: generated files are current
+        entry: python scripts/generate.py --check
+        language: system
+        pass_filenames: false
+        files: ^src/veriphys/

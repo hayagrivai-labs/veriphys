@@ -6,8 +6,9 @@ spend budget and is not a probability. Only a violated predicate counts as a cou
 
 from __future__ import annotations
 
+from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, ClassVar
 
 from veriphys.assurance.evaluation import PointResult, evaluate_points
 from veriphys.canonical import round_sig
@@ -41,6 +42,40 @@ class SearchOutcome:
     minimised: PointResult | None = None
     history: list[dict[str, Any]] = field(default_factory=list)
     request_digests: set[str] = field(default_factory=set)
+
+
+class SearchStrategy(ABC):
+    """Chooses further points for one obligation and simplifies a violating one.
+
+    A strategy proposes points. Only the validator decides whether a point is a violation.
+    """
+
+    id: ClassVar[str]
+    version: ClassVar[str]
+    summary: ClassVar[str]
+
+    @abstractmethod
+    def explore(
+        self,
+        validator: Validator,
+        context: CheckContext,
+        session: ExecutionSession,
+        known: list[PointResult],
+        policy: Search,
+        seed: int,
+    ) -> SearchOutcome:
+        """Look for a violation beyond the fixed points in ``known``."""
+
+    @abstractmethod
+    def shrink(
+        self,
+        validator: Validator,
+        context: CheckContext,
+        session: ExecutionSession,
+        failing: PointResult,
+        iterations: int,
+    ) -> tuple[PointResult, list[dict[str, Any]]]:
+        """Return a simpler violating point and the steps that led to it."""
 
 
 def _keep_applicable(
@@ -163,3 +198,30 @@ def shrink(
             break
         best = min(failures, key=lambda item: _complexity(item.point, nominal, axes))
     return best, history
+
+
+class AdaptiveSearch(SearchStrategy):
+    id = "search.adaptive_boxes"
+    version = "1.0.0"
+    summary = "Quasi-random exploration, then boxes around the largest error-to-limit ratios."
+
+    def explore(
+        self,
+        validator: Validator,
+        context: CheckContext,
+        session: ExecutionSession,
+        known: list[PointResult],
+        policy: Search,
+        seed: int,
+    ) -> SearchOutcome:
+        return explore(validator, context, session, known, policy, seed)
+
+    def shrink(
+        self,
+        validator: Validator,
+        context: CheckContext,
+        session: ExecutionSession,
+        failing: PointResult,
+        iterations: int,
+    ) -> tuple[PointResult, list[dict[str, Any]]]:
+        return shrink(validator, context, session, failing, iterations)

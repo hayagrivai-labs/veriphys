@@ -22,6 +22,7 @@ class DiffusionProblem:
     """Numerical view of a ``diffusion_1d`` contract. It never sees candidate code."""
 
     domain = "pde"
+    adapter = PDE_ADAPTER
 
     def __init__(self, contract: Contract) -> None:
         problem = contract.problem
@@ -92,7 +93,7 @@ class DiffusionProblem:
     ) -> ExecutionRequest:
         x, t = self.mesh(point, resolution)
         return ExecutionRequest(
-            adapter=PDE_ADAPTER,
+            adapter=self.adapter,
             parameters={item.name: point.parameters[item.name] for item in self.problem.parameters},
             initial_state=(),
             axes=(("t", t), ("x", x)),

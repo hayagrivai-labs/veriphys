@@ -11,7 +11,10 @@ from veriphys.benchmarks.corpus import (
     load_corpus,
     trusted_digests,
 )
-from veriphys.benchmarks.runner import ProgramResult, metrics, run_suite
+from veriphys.benchmarks.runner import ProgramResult, evaluate_program, metrics, run_suite
+from veriphys.errors import VeriPhysError
+
+TRUSTED = "trusted"
 
 # Counts recorded by the first evaluation after preregistration. See docs/benchmarks/results.md.
 RESULTS = {
@@ -99,3 +102,22 @@ def test_whole_suite_matches_the_preregistered_outcomes(suite):
 def test_templates_and_contracts_are_the_same_documents():
     for name in ("exponential-decay", "heat-mms"):
         assert get_case(name).contract == contract_of(name)
+
+
+def test_programs_are_judged_alike_in_this_process():
+    """Worker processes are invisible to coverage, so a few programs run here."""
+    case = get_case("exponential-decay")
+    good = evaluate_program(case.document.id, "correct", next(iter(case.document.correct)), TRUSTED)
+    assert (good.outcome, good.as_expected, good.stage) == ("PASS", True, "search")
+    assert 0 < good.largest_error_to_limit < 1
+    killed = next(item for item in case.mutants if item.expected == "KILLED")
+    bad = evaluate_program(case.document.id, "mutant", killed.id, TRUSTED)
+    assert bad.outcome == "KILLED" and bad.as_expected and bad.largest_error_to_limit is None
+    assert set(killed.detected_by) <= set(bad.detected_by)
+
+
+def test_unknown_suites_and_cases_are_refused():
+    with pytest.raises(VeriPhysError, match="unknown suite"):
+        run_suite("nothing")
+    with pytest.raises(VeriPhysError, match="has no case"):
+        run_suite("ode-core", case="heat-mms")

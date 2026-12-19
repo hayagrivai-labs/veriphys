@@ -1,0 +1,13 @@
+cff-version: 1.2.0
+message: If you use VeriPhys, please cite it as below.
+type: software
+title: "VeriPhys: claim-scoped assurance for computational science"
+version: 1.0.0a1
+date-released: 2026-12-19
+license: Apache-2.0
+repository-code: https://github.com/hayagrivai-labs/veriphys
+authors:
+  - given-names: Alok
+    family-names: Pandey
+    orcid: https://orcid.org/0009-0007-7867-5939
+    affiliation: HayagrivAI Labs

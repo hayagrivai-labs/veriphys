@@ -8,7 +8,7 @@ import itertools
 import mpmath
 import numpy as np
 import pytest
-from support import FIXTURES, contract_of
+from support import EXAMPLES, contract_of
 
 from veriphys.contracts.parser import read_contract
 from veriphys.oracles.closed_form import damped_oscillator, damping_regime
@@ -114,7 +114,7 @@ def test_decay_oracles():
 
 
 def test_logistic_oracle_solves_its_equation():
-    contract = read_contract(FIXTURES / "logistic.yaml")
+    contract = read_contract(EXAMPLES / "contracts" / "logistic.yaml")
     problem = build_problem(contract)
     rate, capacity, start = mpmath.mpf("0.8"), mpmath.mpf(3), mpmath.mpf("0.5")
 

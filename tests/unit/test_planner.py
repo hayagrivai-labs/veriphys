@@ -2,7 +2,7 @@ import itertools
 import json
 
 import pytest
-from support import FIXTURES, contract_of, edit, plan_of
+from support import EXAMPLES, contract_of, edit, plan_of
 
 from veriphys.contracts.parser import read_contract
 from veriphys.errors import ContractError, PlanError, PlanIntegrityError
@@ -20,7 +20,10 @@ NAMES = ["exponential-decay", "harmonic-oscillator", "damped-oscillator", "heat-
 def test_plans_are_deterministic_and_round_trip(name):
     contract = contract_of(name)
     plan = create_plan(contract)
-    assert create_plan(contract).to_json() == plan.to_json()
+    again = create_plan(contract)
+    assert again.plan_digest == plan.plan_digest
+    # The creation time is metadata. Everything else must be equal byte by byte.
+    assert again.model_copy(update={"created_at": plan.created_at}).to_json() == plan.to_json()
     assert plan_from_json(plan.to_json()) == plan
     verify_plan(plan, contract)
 
@@ -121,7 +124,7 @@ def test_sampling_is_seeded_and_fills_the_unit_interval():
     first, second = unit_values(7, "a", 400), unit_values(7, "a", 400)
     assert first == second != unit_values(8, "a", 400)
     assert all(0 <= value < 1 for value in first)
-    problem = build_problem(read_contract(FIXTURES / "logistic.yaml"))
+    problem = build_problem(read_contract(EXAMPLES / "contracts" / "logistic.yaml"))
     axes = varying(problem.axes)
     points = quasi_random_points(problem.nominal(), axes, 64, 3)
     for axis in axes:

@@ -26,7 +26,7 @@ from veriphys.evidence.graph import evidence_graph
 from veriphys.oracles.graph import OracleGraph
 from veriphys.planning.models import FrozenPlan, plan_from_json
 from veriphys.planning.planner import verifier_digest, verify_plan
-from veriphys.reporting.models import Report, check_consistency, report_from_json
+from veriphys.reporting.models import Report, report_from_json
 from veriphys.runners.base import BatchLog
 from veriphys.runners.protocol import (
     ExecutionOutcome,
@@ -357,7 +357,6 @@ def read_capsule(path: str | Path) -> Capsule:
         plan = plan_from_json(files[PLAN])
         report = report_from_json(files[REPORT])
         _check_links(contract, plan, report, manifest)
-        check_consistency(report)
         rebuilt = plan.planner.source_digest == verifier_digest()
         if rebuilt:
             verify_plan(plan, contract)

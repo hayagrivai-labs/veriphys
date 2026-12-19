@@ -1,4 +1,7 @@
 VeriPhys
-Copyright 2026 Hayagriv AI Labs
+Copyright 2026 Alok Pandey and HayagrivAI Labs
 
-This project is an original starter implementation. It does not include code or benchmark data copied from the third-party projects listed in docs/COMPETITIVE_POSITIONING.md. Third-party project names are used for identification and prior-art discussion only.
+The software, the benchmark cases and the documentation were written for this project and are licensed under the Apache License 2.0.
+No third-party source code or data is included. Dependencies are installed separately under their own licences.
+
+CODE_OF_CONDUCT.md is adapted from the Contributor Covenant, version 2.1, which is licensed under CC BY 4.0.

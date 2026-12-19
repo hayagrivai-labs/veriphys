@@ -1,6 +1,7 @@
 """Trusted oracles that a contract may name, and evaluation of any contract oracle.
 
-Candidate directories are never searched for oracles. Adding a built-in means changing this file.
+Candidate directories are never searched for oracles. Installed code can add one with
+:func:`register_oracle` before it loads a contract that names it.
 """
 
 from __future__ import annotations
@@ -31,8 +32,11 @@ CONTRACT_TOLERANCES = "contract:tolerances"
 
 
 @dataclass(frozen=True)
-class Builtin:
-    """A package-owned oracle and the dependencies it is known to have."""
+class OracleProvider:
+    """A trusted oracle and the dependencies it is known to have.
+
+    ``known`` lists dependencies by dimension. A contract can add to them and cannot hide them.
+    """
 
     name: str
     version: str
@@ -62,8 +66,8 @@ def _known(**specific: tuple[str, ...]) -> dict[str, tuple[str, ...]]:
     }
 
 
-_ALL = (
-    Builtin(
+_PACKAGED = (
+    OracleProvider(
         "ode.damped_oscillator.closed_form",
         "1.0.0",
         "ode",
@@ -78,7 +82,7 @@ _ALL = (
         frozenset({"mass", "damping", "stiffness"}),
         ("x", "v"),
     ),
-    Builtin(
+    OracleProvider(
         "ode.numerical.dop853",
         "1.0.0",
         "ode",
@@ -91,7 +95,7 @@ _ALL = (
             discretisation=("explicit Runge-Kutta 8(5,3), adaptive step",),
         ),
     ),
-    Builtin(
+    OracleProvider(
         "ode.linear.matrix_exponential",
         "1.0.0",
         "ode",
@@ -104,7 +108,7 @@ _ALL = (
             discretisation=("matrix exponential, scaling and squaring",),
         ),
     ),
-    Builtin(
+    OracleProvider(
         "pde.diffusion_1d.crank_nicolson",
         "1.0.0",
         "pde",
@@ -118,7 +122,18 @@ _ALL = (
         ),
     ),
 )
-BUILTINS: dict[str, Builtin] = {item.name: item for item in _ALL}
+BUILTINS: dict[str, OracleProvider] = {item.name: item for item in _PACKAGED}
+
+
+def register_oracle(provider: OracleProvider) -> None:
+    """Add a trusted oracle. A name can be used only once."""
+    if provider.name in BUILTINS:
+        raise ContractError(f"an oracle named {provider.name!r} is already registered")
+    BUILTINS[provider.name] = provider
+
+
+def has_added_oracles() -> bool:
+    return len(BUILTINS) > len(_PACKAGED)
 
 
 def registry_snapshot() -> list[dict[str, str]]:
@@ -153,7 +168,7 @@ class OracleEvaluator:
         self.problem = problem
         self.oracle = oracle
         self._cache: dict[str, FloatArray] = {}
-        self._builtin: Builtin | None = None
+        self._builtin: OracleProvider | None = None
         if isinstance(oracle.implementation, BuiltinOracle):
             self._builtin = BUILTINS.get(oracle.implementation.name)
             if self._builtin is None or self._builtin.domain != problem.domain:

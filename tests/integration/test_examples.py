@@ -1,0 +1,52 @@
+"""The files in ``examples/`` and the commands in the documentation work as described."""
+
+import subprocess
+import sys
+
+import pytest
+import yaml
+from support import EXAMPLES, checks, judge
+
+from veriphys.runners.candidate import load_candidate
+from veriphys.sdk import load_contract
+
+
+def example(name, search=False):
+    contract = load_contract(EXAMPLES / "contracts" / "logistic.yaml")
+    source = load_candidate(f"{EXAMPLES / 'candidates' / name}:solve")
+    return judge(contract, source, search=search).report
+
+
+def test_correct_example_passes():
+    assert example("logistic_rk4.py", search=True).overall_status == "PASS"
+
+
+def test_wrong_example_fails_away_from_the_nominal_capacity():
+    report = example("logistic_fixed_capacity.py")
+    assert report.overall_status == "FAIL"
+    found = checks(report)["reference.fixed"].counterexample
+    assert found is not None
+    assert found.point["parameters"]["capacity"] != 3.0
+
+
+@pytest.mark.parametrize("script", ["check_docs.py", "check_release.py"])
+def test_repository_scripts_pass(script):
+    path = EXAMPLES.parent / "scripts" / script
+    done = subprocess.run([sys.executable, str(path)], capture_output=True, text=True, check=False)
+    assert done.returncode == 0, done.stdout + done.stderr
+
+
+def test_workflows_have_no_write_permission_and_pin_actions():
+    root = EXAMPLES.parent
+    files = [*(root / ".github" / "workflows").glob("*.yml"), EXAMPLES / "ci" / "veriphys.yml"]
+    assert len(files) == 4
+    for path in files:
+        document = yaml.safe_load(path.read_text(encoding="utf-8"))
+        assert document["permissions"] == {"contents": "read"}, path.name
+        for job in document["jobs"].values():
+            assert "permissions" not in job and "timeout-minutes" in job
+            for step in job["steps"]:
+                if "uses" in step:
+                    assert len(step["uses"].split("@")[1]) == 40, step["uses"]
+        # ``on`` is read as the boolean true by YAML 1.1.
+        assert "pull_request_target" not in document[True]

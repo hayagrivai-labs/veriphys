@@ -25,7 +25,7 @@ from veriphys.evidence.capsule import (
 )
 from veriphys.evidence.graph import evidence_graph
 from veriphys.evidence.replay import replay_capsule
-from veriphys.reporting.models import report_from_json
+from veriphys.reporting.models import Report, report_from_json
 
 DECAY = "exponential-decay"
 
@@ -172,7 +172,7 @@ def rewritten(capsule, tmp_path, change, *, graph=True):
     document = json.loads(files[REPORT])
     change(document)
     files[REPORT] = canonical_json(document)
-    report = report_from_json(files[REPORT])
+    report = Report.model_validate_json(files[REPORT])  # a forger does not check consistency
     if graph:
         files[EVIDENCE_GRAPH] = canonical_json(evidence_graph(report))
     content = {k: v for k, v in files.items() if k not in (MANIFEST, CHECKSUMS)}
@@ -193,15 +193,26 @@ def test_verdict_must_follow_from_the_checks(capsule, tmp_path):
     refused(path, "overall status does not follow")
 
 
-def test_dropped_check(capsule, tmp_path):
+@pytest.mark.parametrize(
+    ("status", "message"),
+    [("FAIL", "does not follow from its checks"), ("PASS", "omits the frozen check")],
+)
+def test_dropped_check(capsule, tmp_path, status, message):
+    """Removing a passing check leaves consistent verdicts, so only the plan reveals it."""
+
     def change(document):
-        row = next(item for item in document["checks"] if item["status"] == "FAIL")
+        undecided = {i["id"] for i in document["obligations"] if i["status"] == "INCONCLUSIVE"}
+        row = next(
+            item
+            for item in document["checks"]
+            if item["status"] == status and (status == "FAIL" or item["obligation_id"] in undecided)
+        )
         document["checks"].remove(row)
         for item in document["obligations"]:
             if row["check_id"] in item["check_ids"]:
                 item["check_ids"].remove(row["check_id"])
 
-    refused(rewritten(capsule, tmp_path, change), "omits the frozen check")
+    refused(rewritten(capsule, tmp_path, change), message)
 
 
 def test_relaxed_tolerance_in_the_report(capsule, tmp_path):

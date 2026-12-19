@@ -35,7 +35,7 @@ from veriphys.reporting.models import (
 )
 from veriphys.runners.base import ExecutionSession, RunnerBackend
 from veriphys.runners.protocol import ExecutionRequest
-from veriphys.search.engine import explore, shrink
+from veriphys.search.engine import AdaptiveSearch, SearchStrategy
 from veriphys.validators.base import CheckContext, Validator
 from veriphys.validators.decision import Measurement
 from veriphys.validators.registry import validator_for
@@ -100,7 +100,9 @@ class PlanExecutor:
         runner: RunnerBackend,
         candidate_digest: str = "sha256:none",
         oracles: Mapping[str, OracleEvaluator] | None = None,
+        strategy: SearchStrategy | None = None,
     ) -> None:
+        self.strategy = strategy or AdaptiveSearch()
         self.contract = contract
         self.plan = plan
         self.candidate_digest = candidate_digest
@@ -301,7 +303,7 @@ class PlanExecutor:
     def _search(self, check: PlannedCheck, known: list[PointResult], minimise: bool) -> CheckRecord:
         validator, context = self.context(check)
         policy = self.plan.search
-        found = explore(validator, context, self.session, known, policy, check.seed)
+        found = self.strategy.explore(validator, context, self.session, known, policy, check.seed)
         sampling = SamplingRecord(
             strategy=check.strategy,
             seed=check.seed,
@@ -472,7 +474,9 @@ class PlanExecutor:
         second: SecondRun = "NOT_EXECUTED"
         if minimise and validator.searchable:
             iterations = self.plan.search.shrink_iterations
-            best, history = shrink(validator, context, self.session, failing, iterations)
+            best, history = self.strategy.shrink(
+                validator, context, self.session, failing, iterations
+            )
         if minimise:
             second = self._second_run(validator, context, best)
         measurement = best.measurement

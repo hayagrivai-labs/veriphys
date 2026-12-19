@@ -44,6 +44,13 @@ for _validator in (
     register(_validator)
 
 
+_PACKAGED_COUNT = len(_VALIDATORS)
+
+
+def has_added_validators() -> bool:
+    return len(_VALIDATORS) > _PACKAGED_COUNT
+
+
 def validator_for(kind: str, domain: str) -> Validator:
     """Return the validator for a claim kind in a problem domain."""
     try:

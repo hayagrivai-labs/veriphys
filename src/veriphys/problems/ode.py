@@ -20,6 +20,7 @@ class OdeSystem:
     """Numerical view of an ODE contract. It never sees candidate code."""
 
     domain = "ode"
+    adapter = ODE_ADAPTER
 
     def __init__(self, contract: Contract) -> None:
         problem = contract.problem
@@ -92,7 +93,7 @@ class OdeSystem:
     ) -> ExecutionRequest:
         times = self.times(resolution)
         return ExecutionRequest(
-            adapter=ODE_ADAPTER,
+            adapter=self.adapter,
             parameters={item.name: point.parameters[item.name] for item in self.problem.parameters},
             initial_state=tuple(point.initial[state] for state in self.states),
             axes=(("t", times),),

@@ -1,12 +1,13 @@
-# A nonlinear test problem that is not part of the benchmark corpus.
+# An example of a contract for your own problem. It is not part of the benchmark corpus.
+# Run it: veriphys run examples/contracts/logistic.yaml --candidate examples/candidates/logistic_rk4.py:solve
 schema: veriphys.contract
 schema_version: "1.0"
 metadata:
-  id: test.logistic_growth
+  id: example.logistic_growth
   title: Logistic growth
   version: 1.0.0
   authors: [VeriPhys contributors]
-  description: Test fixture for the verification engine. One state, nonlinear, closed form known.
+  description: Growth of a closed population with limited capacity. One nonlinear equation with a known solution.
   review: {status: NOT_REVIEWED}
 problem:
   domain: ode
@@ -116,7 +117,7 @@ verification:
   tolerances:
     reference: {absolute: 1.0e-6, relative: 1.0e-6, norm: max, rationale: RK4 at step 0.01 has an error near 1e-9.}
     numerical: {absolute: 1.0e-6, relative: 1.0e-6, norm: max, rationale: RK4 at step 0.01 has an error near 1e-9.}
-    residual: {absolute: 1.0e-7, relative: 1.0e-7, norm: max, rationale: One interval of 0.05 s.}
+    residual: {absolute: 1.0e-7, relative: 1.0e-7, norm: max, rationale: The error that RK4 at step 0.01 adds in one output interval of 0.05 s is far smaller.}
     start: {absolute: 1.0e-12, relative: 1.0e-12, norm: max, rationale: Rounding only.}
     scaling: {absolute: 1.0e-9, relative: 1.0e-9, norm: max, rationale: RK4 commutes with scaling up to rounding.}
     below_bound: {absolute: 1.0e-6, relative: 1.0e-6, norm: max, rationale: Same as the reference limit.}
@@ -131,4 +132,5 @@ candidate:
   output_units: {N: kg}
   config: {max_step: 0.01}
 limitations:
-  - Only sampled inputs are examined.
+  - Only sampled inputs and 121 output times are examined.
+  - The checks concern the equation as written. They do not show that a real population follows it.
