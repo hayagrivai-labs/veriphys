@@ -1,0 +1,137 @@
+# Expected outcomes were written before the first evaluation. See docs/benchmarks/protocol.md.
+# `detected_by` lists obligations that must fail; other obligations may fail as well.
+schema: veriphys.mutants
+schema_version: "1.0"
+mutants:
+  - id: warm_right_boundary
+    class: initial_or_boundary_condition
+    base: ftcs.py
+    description: The right end is held at 5 % of the amplitude instead of zero.
+    replace: {old: "u[n + 1, -1] = 0.0", new: "u[n + 1, -1] = 0.05 * amplitude"}
+    expected: KILLED
+    detected_by: [heat.reference, heat.boundary]
+  - id: boundary_off_by_one
+    class: ordering_or_indexing
+    base: ftcs.py
+    description: The boundary value is written one node inside the domain.
+    replace: {old: "u[n + 1, -1] = 0.0", new: "u[n + 1, -2:] = 0.0"}
+    expected: KILLED
+    detected_by: [heat.reference, heat.residual]
+  - id: insulated_right_boundary
+    class: initial_or_boundary_condition
+    base: ftcs.py
+    description: A zero-gradient condition replaces the fixed value at the right end.
+    replace: {old: "u[n + 1, -1] = 0.0", new: "u[n + 1, -1] = u[n + 1, -2]"}
+    expected: KILLED
+    detected_by: [heat.reference, heat.boundary]
+  - id: omitted_source
+    class: equation_sign_or_term
+    base: ftcs.py
+    description: The source term is missing.
+    replace: {old: "(diffusivity * curvature + forcing)", new: "(diffusivity * curvature)"}
+    expected: KILLED
+    detected_by: [heat.reference, heat.residual]
+  - id: reversed_source
+    class: equation_sign_or_term
+    base: ftcs.py
+    description: The source term has the wrong sign.
+    replace: {old: "(diffusivity * curvature + forcing)", new: "(diffusivity * curvature - forcing)"}
+    expected: KILLED
+    detected_by: [heat.reference, heat.residual]
+  - id: incomplete_source
+    class: equation_sign_or_term
+    base: ftcs.py
+    description: The time derivative of the manufactured solution is missing in the source.
+    replace: {old: "diffusivity * (np.pi / length) ** 2 - 1 / decay_time", new: "diffusivity * (np.pi / length) ** 2"}
+    expected: KILLED
+    detected_by: [heat.reference, heat.residual]
+  - id: overestimated_diffusivity
+    class: coefficient_or_parameter
+    base: ftcs.py
+    description: The flux term uses a diffusivity that is 20 % too large; the scheme stays stable.
+    replace: {old: "(diffusivity * curvature + forcing)", new: "(1.2 * diffusivity * curvature + forcing)"}
+    expected: KILLED
+    detected_by: [heat.reference, heat.residual]
+  - id: unsquared_spacing
+    class: discretisation_order
+    base: ftcs.py
+    description: The second difference is divided by the spacing instead of its square.
+    replace: {old: "/ dx**2", new: "/ dx"}
+    expected: KILLED
+    detected_by: [heat.reference, heat.residual]
+  - id: node_count_spacing
+    class: discretisation_order
+    base: ftcs.py
+    description: The spacing is computed from the number of nodes instead of intervals.
+    replace: {old: "dx = length / (len(x) - 1)", new: "dx = length / len(x)"}
+    expected: KILLED
+    detected_by: [heat.reference, heat.residual, heat.order]
+  - id: shortened_time_step
+    class: solver_configuration
+    base: ftcs.py
+    description: The time step is 5 % too small, so the solution lags behind the stated times.
+    replace: {old: "dt = t[n + 1] - t[n]", new: "dt = 0.95 * (t[n + 1] - t[n])"}
+    expected: KILLED
+    detected_by: [heat.residual]
+  - id: unstable_time_step
+    class: solver_configuration
+    base: ftcs.py
+    description: The diffusion number is 0.6, above the stability limit of 0.5.
+    replace: {old: "(diffusivity * curvature + forcing)", new: "(1.5 * (diffusivity * curvature + forcing))"}
+    expected: KILLED
+    detected_by: [heat.reference, heat.residual]
+  - id: late_source
+    class: output_extraction
+    base: ftcs.py
+    description: The source is evaluated at the new time level.
+    replace: {old: "forcing = source(x[1:-1], t[n],", new: "forcing = source(x[1:-1], t[n + 1],"}
+    expected: SURVIVED
+    reason: >-
+      Evaluating the source at either end of the step is a consistent first-order choice. It changes
+      the error by a small multiple of the time step and is not a defect under this contract.
+  - id: late_output
+    class: output_extraction
+    base: ftcs.py
+    description: Every output level is delayed by one time step.
+    replace: {old: "return u", new: "return u[[0, *range(len(t) - 1)]]"}
+    expected: KILLED
+    detected_by: [heat.residual]
+  - id: stale_last_level
+    class: output_extraction
+    base: ftcs.py
+    description: The last time level repeats the one before it.
+    replace: {old: "return u", new: "u[-1] = u[-2]\n    return u"}
+    expected: KILLED
+    detected_by: [heat.residual]
+  - id: wrong_initial_profile
+    class: initial_or_boundary_condition
+    base: ftcs.py
+    description: The initial profile is a parabola with the same maximum.
+    replace:
+      old: "u[0] = manufactured(x, 0.0, length, amplitude, decay_time)"
+      new: "u[0] = 4 * amplitude * x * (length - x) / length**2"
+    expected: KILLED
+    detected_by: [heat.reference, heat.initial]
+  - id: millikelvin
+    class: unit_scale
+    base: ftcs.py
+    description: The output is in millikelvin although kelvin is declared.
+    replace: {old: "return u", new: "return u * 1000"}
+    expected: KILLED
+    detected_by: [heat.reference, heat.initial]
+  - id: interior_nan
+    class: non_finite
+    base: ftcs.py
+    description: One interior value is NaN.
+    replace: {old: "return u", new: "u[len(t) // 2, len(x) // 2] = np.nan\n    return u"}
+    expected: KILLED
+    detected_by: [candidate.interface.conformance]
+  - id: regrouped_stencil
+    class: equivalent
+    base: ftcs.py
+    description: The second difference is written as a difference of two first differences.
+    replace:
+      old: "(u[n, 2:] - 2 * u[n, 1:-1] + u[n, :-2])"
+      new: "((u[n, 2:] - u[n, 1:-1]) - (u[n, 1:-1] - u[n, :-2]))"
+    expected: EQUIVALENT_CANDIDATE
+    reason: Both forms are algebraically identical and differ only by rounding.

@@ -1,0 +1,11 @@
+# Nobody outside the project has reviewed this case. Do not change this without a real review.
+schema: veriphys.review
+schema_version: "1.0"
+assumptions: NOT_REVIEWED
+derivation: NOT_REVIEWED
+tolerances: NOT_REVIEWED
+oracle_provenance: NOT_REVIEWED
+expected_outcomes: NOT_REVIEWED
+reviewers: []
+notes: >-
+  Author self-checks are described in derivation.md. They are not an independent domain review.

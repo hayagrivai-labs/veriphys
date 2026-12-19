@@ -1,0 +1,14 @@
+schema: veriphys.benchmark_case
+schema_version: "1.0"
+id: ode-core/damped-oscillator
+version: 1.0.0
+title: Damped harmonic oscillator
+licence: Apache-2.0
+authors: [VeriPhys contributors]
+origin: Original work. No third-party code or data.
+correct:
+  rk4.py: Fixed-step classical Runge-Kutta method
+  closed_form.py: Closed-form solution with one branch per regime
+  scipy_dop853.py: SciPy DOP853 with tight tolerances
+limitations:
+  - "One linear oscillator with viscous damping and no forcing."

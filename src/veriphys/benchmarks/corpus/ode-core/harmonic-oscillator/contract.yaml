@@ -1,0 +1,255 @@
+schema: veriphys.contract
+schema_version: "1.0"
+metadata:
+  id: ode.harmonic_oscillator
+  title: Undamped harmonic oscillator
+  version: 1.0.0
+  authors: [VeriPhys contributors]
+  description: A point mass on a linear spring without damping or forcing.
+  tags: [ode, linear, conservative, closed-form]
+  review: {status: NOT_REVIEWED}
+problem:
+  domain: ode
+  variables:
+    - {symbol: t, role: independent, unit: s, description: time}
+    - {symbol: x, role: state, unit: m, description: displacement}
+    - {symbol: v, role: state, unit: m/s, description: velocity}
+  parameters:
+    - name: mass
+      symbol: m
+      unit: kg
+      nominal: 1.5
+      constraint: {gt: 0}
+      range: {min: 0.5, max: 4.0}
+      description: point mass
+    - name: stiffness
+      symbol: k
+      unit: N/m
+      nominal: 4.0
+      constraint: {gt: 0}
+      range: {min: 0.5, max: 10.0}
+      description: spring stiffness
+  equations:
+    - {id: newton, display: "m x'' + k x = 0"}
+  assumptions:
+    - id: linear_spring
+      statement: The restoring force is proportional to the displacement.
+      review: {status: NOT_REVIEWED}
+    - id: no_dissipation
+      statement: There is no damping and no external force.
+      review: {status: NOT_REVIEWED}
+  exclusions: ["Large deflections, spring mass and friction are not modelled."]
+  derivatives:
+    x: v
+    v: -k*x/m
+  initial_conditions:
+    - {state: x, symbol: x0, nominal: 1.0, range: {min: -2.0, max: 2.0}}
+    - {state: v, symbol: v0, nominal: 0.5, range: {min: -2.0, max: 2.0}}
+  grid: {start: 0.0, stop: 10.0, samples: 201}
+claims:
+  - id: oscillator.reference
+    statement: Displacement and velocity equal the closed-form solution within the stated limit.
+    required: true
+    target: code_verification
+    applicability:
+      assumptions: [linear_spring, no_dissipation]
+      scope: sampled inputs and times
+    predicate: {kind: reference_agreement, oracle: closed_form}
+  - id: oscillator.numerical
+    statement: The output agrees with a separate numerical solution.
+    required: true
+    target: code_verification
+    applicability:
+      assumptions: [linear_spring, no_dissipation]
+      scope: sampled inputs and times
+    predicate: {kind: differential_agreement, oracle: dop853}
+  - id: oscillator.residual
+    statement: Consecutive output samples are connected by the declared equations.
+    required: true
+    target: code_verification
+    applicability:
+      assumptions: [linear_spring, no_dissipation]
+      scope: sampled inputs and times
+    predicate: {kind: residual_bound}
+  - id: oscillator.initial
+    statement: The output starts at the given displacement and velocity.
+    required: true
+    target: code_verification
+    applicability: {assumptions: [], scope: sampled initial states}
+    predicate: {kind: initial_condition}
+  - id: oscillator.energy
+    statement: Mechanical energy is constant.
+    required: true
+    target: solution_verification
+    applicability:
+      assumptions: [linear_spring, no_dissipation]
+      scope: "sampled times, for the undamped model only"
+    predicate: {kind: invariant, quantity: m*v**2/2 + k*x**2/2, unit: J, relation: constant}
+  - id: oscillator.linearity
+    statement: Scaling the initial state by -0.5 scales the whole solution by -0.5.
+    required: true
+    target: code_verification
+    applicability:
+      assumptions: [linear_spring, no_dissipation]
+      scope: pairs of runs inside the domain
+    predicate:
+      kind: metamorphic_relation
+      constants: {a: -0.5}
+      initial_conditions: {x: a*x0, v: a*v0}
+      expected: {x: a*x, v: a*v}
+  - id: oscillator.frequency_scaling
+    statement: Scaling mass and stiffness by the same factor leaves the motion unchanged.
+    required: true
+    target: code_verification
+    applicability:
+      assumptions: [linear_spring, no_dissipation]
+      scope: pairs of runs inside the domain
+    predicate:
+      kind: metamorphic_relation
+      constants: {b: 1.6}
+      parameters: {mass: b*m, stiffness: b*k}
+      expected: {x: x, v: v}
+  - id: oscillator.bound
+    statement: The motion stays inside the amplitude given by the initial energy.
+    required: true
+    target: solution_verification
+    applicability:
+      assumptions: [linear_spring, no_dissipation]
+      scope: sampled times
+    predicate:
+      kind: stability_or_domain
+      bounds: {x: sqrt(x0**2 + m*v0**2/k), v: sqrt(v0**2 + k*x0**2/m)}
+  - id: oscillator.sensitivity
+    statement: The response to a 5 % change of each input equals the closed-form response.
+    required: true
+    target: code_verification
+    applicability:
+      assumptions: [linear_spring, no_dissipation]
+      scope: the nominal point, the explicit case and two sampled points
+    predicate: {kind: parameter_sensitivity, oracle: closed_form, relative_step: 0.05}
+  - id: oscillator.units
+    statement: The contract's equations, reference and invariant are dimensionally consistent.
+    required: true
+    target: specification
+    applicability: {assumptions: [], scope: the contract text}
+    predicate: {kind: dimensional_consistency}
+  - id: oscillator.order
+    statement: A fixed-step classical Runge-Kutta method converges with order four.
+    required: false
+    target: solution_verification
+    applicability:
+      assumptions: [linear_spring, no_dissipation]
+      scope: the nominal point, for fixed-step methods only
+    predicate:
+      kind: convergence_order
+      oracle: closed_form
+      step_key: max_step
+      levels: [0.1, 0.05, 0.025, 0.0125]
+      expected: 4.0
+      minimum: 3.7
+      maximum: 4.5
+oracles:
+  - id: closed_form
+    version: 1.0.0
+    kind: analytical
+    description: Superposition of cosine and sine with angular frequency sqrt(k/m).
+    implementation:
+      type: expression
+      expressions:
+        x: x0*cos(sqrt(k/m)*t) + v0*sqrt(m/k)*sin(sqrt(k/m)*t)
+        v: v0*cos(sqrt(k/m)*t) - x0*sqrt(k/m)*sin(sqrt(k/m)*t)
+    provenance:
+      derivation_reference: derivation.md
+      equations: ["derivation:linear-oscillator-characteristic-roots"]
+      implementation: ["veriphys.contracts.expressions"]
+      libraries: [numpy]
+      datasets: []
+      discretisation: []
+      parameters: ["contract:parameter-values"]
+      conditions: ["contract:initial-and-boundary-data"]
+      tolerances: ["contract:tolerances"]
+      review: {status: NOT_REVIEWED}
+  - id: dop853
+    version: 1.0.0
+    kind: numerical
+    description: Adaptive eighth-order Runge-Kutta solution of the declared equations.
+    implementation: {type: builtin, name: ode.numerical.dop853}
+    provenance: {review: {status: NOT_REVIEWED}}
+oracle_relationships:
+  - between: [closed_form, dop853]
+    asserted: PARTIALLY_DEPENDENT
+    justification: Both take inputs and limits from this contract, and both use NumPy.
+verification:
+  random_seed: 20261219
+  tolerances:
+    oscillator.reference:
+      absolute: 1.0e-6
+      relative: 1.0e-6
+      norm: max
+      rationale: The a-priori error of RK4 at step 0.005 is about 1e-7 relative; see derivation.md.
+    oscillator.numerical:
+      absolute: 1.0e-6
+      relative: 1.0e-6
+      norm: max
+      rationale: Same limit as the reference comparison. DOP853 runs at 1e-12.
+    oscillator.residual:
+      absolute: 1.0e-6
+      relative: 1.0e-6
+      norm: max
+      rationale: The error made in one sample interval is below the global error.
+    oscillator.initial:
+      absolute: 1.0e-9
+      relative: 1.0e-9
+      norm: max
+      rationale: The initial state is an input, so only rounding is allowed.
+    oscillator.energy:
+      absolute: 1.0e-6
+      relative: 2.0e-6
+      norm: max
+      rationale: Energy is quadratic in the state, which doubles a relative error of 1e-6.
+    oscillator.linearity:
+      absolute: 2.0e-6
+      relative: 2.0e-6
+      norm: max
+      rationale: Two runs, each within the reference limit.
+    oscillator.frequency_scaling:
+      absolute: 2.0e-6
+      relative: 2.0e-6
+      norm: max
+      rationale: Two runs, each within the reference limit.
+    oscillator.bound:
+      absolute: 1.0e-6
+      relative: 1.0e-6
+      norm: max
+      rationale: Same limit as the reference comparison.
+    oscillator.sensitivity:
+      absolute: 2.0e-6
+      relative: 2.0e-6
+      norm: max
+      rationale: Two runs, each within the reference limit.
+  sampling:
+    explicit_cases:
+      - id: fastest
+        parameters: {mass: 0.5, stiffness: 10.0}
+        initial: {x: 2.0, v: -2.0}
+        reason: Highest frequency, where the discretisation error is largest.
+    boundary_cases: true
+    quasi_random_cases: 12
+  search: {enabled: true, required: true, rounds: 3, cases_per_round: 12, shrink_iterations: 8}
+  budgets: {max_cases: 1500, max_mutants: 60, max_seconds: 600}
+  runner:
+    backend: docker
+    network: disabled
+    cpu_limit: 1.0
+    memory_limit_mb: 512
+    batch_seconds: 120
+    case_seconds: 10
+    max_output_mb: 64
+candidate:
+  adapter: veriphys.adapter.ode.v1
+  callable: solve
+  output_units: {x: m, v: m/s}
+  config: {max_step: 0.005}
+limitations:
+  - The claims concern the stated linear model and say nothing about a real spring.
+  - Behaviour between the 201 sample times is not observed directly.

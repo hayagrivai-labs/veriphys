@@ -1,0 +1,14 @@
+schema: veriphys.benchmark_case
+schema_version: "1.0"
+id: ode-core/exponential-decay
+version: 1.0.0
+title: Exponential decay
+licence: Apache-2.0
+authors: [VeriPhys contributors]
+origin: Original work. No third-party code or data.
+correct:
+  rk4.py: Fixed-step classical Runge-Kutta method
+  closed_form.py: Closed-form solution
+  scipy_rk45.py: SciPy RK45 with tight tolerances
+limitations:
+  - "One linear equation with one state."

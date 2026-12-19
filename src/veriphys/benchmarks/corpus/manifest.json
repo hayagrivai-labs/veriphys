@@ -1,0 +1,78 @@
+{
+  "files": {
+    "ode-core/damped-oscillator/benchmark.yaml": "sha256:39145317f5cbe166330f448134a8cf7cec62ffdaf6ffa2541fc2777f5700e642",
+    "ode-core/damped-oscillator/candidates/closed_form.py": "sha256:6da8f5c1f4519f8d27b2fd0db6fe71a868295f55d65b537cc7422dc69ff829b3",
+    "ode-core/damped-oscillator/candidates/rk4.py": "sha256:e3c5dc7c42ed1c0f8f6943d382bff710e51a9f727f11c4c3d1fc4b9a44736e74",
+    "ode-core/damped-oscillator/candidates/scipy_dop853.py": "sha256:ae3752655a19f8d37b953f74127e94d09b6de39e1144eaa35590cca4e28c0845",
+    "ode-core/damped-oscillator/contract.yaml": "sha256:556156149b2acb79795c939d41ece4bded65abd2dd6c1801b2c4216f7d05e8dd",
+    "ode-core/damped-oscillator/derivation.md": "sha256:af354592bdaf3e047f42a0e07a8d032198544b6311312c318bab78a9b390d214",
+    "ode-core/damped-oscillator/mutants.yaml": "sha256:2293264f51b0c278759db43ff3fecb9f70e6331c63fa29d4c4309390b637da4c",
+    "ode-core/damped-oscillator/review.yaml": "sha256:912b9c38aa292026373326966e5904eecebb920d2c7dea4cea9a08aa63c68bb7",
+    "ode-core/exponential-decay/benchmark.yaml": "sha256:0a045bfeed0bd33e84cf67f9f72b9f264c083d097012a93539fdd698c876876e",
+    "ode-core/exponential-decay/candidates/closed_form.py": "sha256:744bf362da0096440cc0e54678faf8fa0ea59cdcbcf1ac65569d7e8eaef8d5d1",
+    "ode-core/exponential-decay/candidates/rk4.py": "sha256:71d0554cba9f7de4b5140d470f4bcd1c7517e099121725e209f1ce117683f12f",
+    "ode-core/exponential-decay/candidates/scipy_rk45.py": "sha256:0cbdfa21e65dfe14a0dc46dce9a80fbb3acd6e1a9f840c3bcfd20d09abdef26f",
+    "ode-core/exponential-decay/contract.yaml": "sha256:2bd0f4ad0dcfd582fc940e513eaab5a079e8dfc2c40a51dfd51fe102c0a3a03c",
+    "ode-core/exponential-decay/derivation.md": "sha256:328f6d7bbb6719a995f9ce64d0cf195d608eeb736d8244c5ff4679c7993d5127",
+    "ode-core/exponential-decay/mutants.yaml": "sha256:21bc27dd8b26fa51488503decbfc93586508669177fe7013b45835e946f0f24a",
+    "ode-core/exponential-decay/review.yaml": "sha256:912b9c38aa292026373326966e5904eecebb920d2c7dea4cea9a08aa63c68bb7",
+    "ode-core/harmonic-oscillator/benchmark.yaml": "sha256:09fa61aaad93668ca7abdc459326e03a7d589f5b474119df286e18ba05dc07df",
+    "ode-core/harmonic-oscillator/candidates/closed_form.py": "sha256:b30e033c9670caa34bfebfd7df44a6cb3e13597420a93cd6e1f5050c55c7c59d",
+    "ode-core/harmonic-oscillator/candidates/rk4.py": "sha256:36a15921e53fcc4bdafdf1dfb2c06121296511376a0ac0d8a8e0abbbadedd88b",
+    "ode-core/harmonic-oscillator/candidates/scipy_dop853.py": "sha256:f86e9c3275f1c891117f70695425232a2143b3cb2457144354a7d62f0bf00e4a",
+    "ode-core/harmonic-oscillator/contract.yaml": "sha256:b49590a213b26216fea567887e31445acf255f904df012ef5b05e60bb7e0c50a",
+    "ode-core/harmonic-oscillator/derivation.md": "sha256:7ec61f66957507ffebbf235c07c75b9d1ce7b720a631920769a42830d37288d5",
+    "ode-core/harmonic-oscillator/mutants.yaml": "sha256:07aa8c9855ccef142e40807a7efbd832d3e90b60838379ec381cf2b78b80a6f2",
+    "ode-core/harmonic-oscillator/review.yaml": "sha256:912b9c38aa292026373326966e5904eecebb920d2c7dea4cea9a08aa63c68bb7",
+    "pde-mms-1d/heat-mms/benchmark.yaml": "sha256:e85d9ec784bbe7323d99d945e72c8024aa200b02ff56b2035848bae96a8281e6",
+    "pde-mms-1d/heat-mms/candidates/btcs.py": "sha256:1be0c657523ff43a848391db2e93fffdac4d7a9c5b28f87ae3c21e950bd90a1a",
+    "pde-mms-1d/heat-mms/candidates/ftcs.py": "sha256:572839d4681fb3aa64a18279c63f7ec532ec21fd30fc3ec25fcaff08a748d05d",
+    "pde-mms-1d/heat-mms/candidates/method_of_lines.py": "sha256:179214fa994e675a18f9b409167049e92f4c23629a1f1306cc313145c45b31f1",
+    "pde-mms-1d/heat-mms/contract.yaml": "sha256:5177bb8c63c5d384cbff6a252c590ee67190589dcd47abd3231610fe63ef484a",
+    "pde-mms-1d/heat-mms/derivation.md": "sha256:581b52a52b68701f7c819e46c404aa1dbc934c541eeaf87bbde703cb9f0c149d",
+    "pde-mms-1d/heat-mms/mutants.yaml": "sha256:74c910dd5c94225171249ff2bd8d620f96d515cd86527ecc0ce8774115e27d2b",
+    "pde-mms-1d/heat-mms/review.yaml": "sha256:912b9c38aa292026373326966e5904eecebb920d2c7dea4cea9a08aa63c68bb7"
+  },
+  "schema": "veriphys.corpus_manifest",
+  "schema_version": "1.0",
+  "suites": {
+    "ode-core": {
+      "cases": {
+        "damped-oscillator": {
+          "contract_digest": "sha256:74b5be9cfae8bca56e88d01faa6654d375b92847f66105c8ba51eacb379ef091",
+          "correct_programs": 3,
+          "licence": "Apache-2.0",
+          "mutants": 24,
+          "version": "1.0.0"
+        },
+        "exponential-decay": {
+          "contract_digest": "sha256:aa4883eae5fdbaa056d10159b2c59a00e2370563d2677ad934aa6964c20d29b6",
+          "correct_programs": 3,
+          "licence": "Apache-2.0",
+          "mutants": 11,
+          "version": "1.0.0"
+        },
+        "harmonic-oscillator": {
+          "contract_digest": "sha256:3b6af3738460012554bf444aede96636ba3f2854e340d4b068b3de63a8bdc881",
+          "correct_programs": 3,
+          "licence": "Apache-2.0",
+          "mutants": 13,
+          "version": "1.0.0"
+        }
+      },
+      "version": "1.0.0"
+    },
+    "pde-mms-1d": {
+      "cases": {
+        "heat-mms": {
+          "contract_digest": "sha256:d6070f6a066f689ac724a7e79441b729cdd8c2ecfe023720563e334d171734d3",
+          "correct_programs": 3,
+          "licence": "Apache-2.0",
+          "mutants": 18,
+          "version": "1.0.0"
+        }
+      },
+      "version": "1.0.0"
+    }
+  }
+}

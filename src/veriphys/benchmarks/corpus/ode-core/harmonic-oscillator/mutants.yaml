@@ -1,0 +1,106 @@
+# Expected outcomes were written before the first evaluation. See docs/benchmarks/protocol.md.
+# `detected_by` lists obligations that must fail; other obligations may fail as well.
+schema: veriphys.mutants
+schema_version: "1.0"
+mutants:
+  - id: reversed_spring_sign
+    class: equation_sign_or_term
+    base: rk4.py
+    description: The restoring force pushes away from equilibrium.
+    replace: {old: "return -stiffness * x / mass", new: "return stiffness * x / mass"}
+    expected: KILLED
+    detected_by: [oscillator.reference, oscillator.residual]
+  - id: ignored_mass
+    class: coefficient_or_parameter
+    base: rk4.py
+    description: The force is used as the acceleration.
+    replace: {old: "return -stiffness * x / mass", new: "return -stiffness * x"}
+    expected: KILLED
+    detected_by: [oscillator.reference, oscillator.residual, oscillator.frequency_scaling]
+  - id: mass_applied_twice
+    class: coefficient_or_parameter
+    base: rk4.py
+    description: The force is divided by the mass twice.
+    replace: {old: "return -stiffness * x / mass", new: "return -stiffness * x / mass**2"}
+    expected: KILLED
+    detected_by: [oscillator.reference, oscillator.residual, oscillator.frequency_scaling]
+  - id: missing_square_root
+    class: coefficient_or_parameter
+    base: closed_form.py
+    description: The squared angular frequency is used as the angular frequency.
+    replace:
+      old: 'omega = np.sqrt(parameters["stiffness"] / parameters["mass"])'
+      new: 'omega = parameters["stiffness"] / parameters["mass"]'
+    expected: KILLED
+    detected_by: [oscillator.reference, oscillator.residual]
+  - id: inverted_frequency
+    class: coefficient_or_parameter
+    base: closed_form.py
+    description: Mass and stiffness are exchanged in the frequency.
+    replace:
+      old: 'omega = np.sqrt(parameters["stiffness"] / parameters["mass"])'
+      new: 'omega = np.sqrt(parameters["mass"] / parameters["stiffness"])'
+    expected: KILLED
+    detected_by: [oscillator.reference, oscillator.residual]
+  - id: unscaled_velocity_term
+    class: initial_or_boundary_condition
+    base: closed_form.py
+    description: The initial velocity enters the displacement without division by the frequency.
+    replace: {old: "v0 / omega * np.sin(omega * t)", new: "v0 * np.sin(omega * t)"}
+    expected: KILLED
+    detected_by: [oscillator.reference, oscillator.residual]
+  - id: negated_initial_velocity
+    class: initial_or_boundary_condition
+    base: rk4.py
+    description: The initial velocity has the wrong sign.
+    replace: {old: "x, v = initial_state", new: "x, v = initial_state[0], -initial_state[1]"}
+    expected: KILLED
+    detected_by: [oscillator.reference, oscillator.initial]
+  - id: swapped_components
+    class: ordering_or_indexing
+    base: rk4.py
+    description: Velocity is returned in the first row and displacement in the second.
+    replace: {old: "return output", new: "return output[::-1]"}
+    expected: KILLED
+    detected_by: [oscillator.reference, oscillator.initial]
+  - id: late_output
+    class: output_extraction
+    base: rk4.py
+    description: Every output sample is delayed by one interval.
+    replace: {old: "return output", new: "return output[:, [0, *range(len(t_eval) - 1)]]"}
+    expected: KILLED
+    detected_by: [oscillator.reference, oscillator.residual]
+  - id: artificial_damping
+    class: equation_sign_or_term
+    base: rk4.py
+    description: The velocity loses a tiny fraction in every step, as with a hidden limiter.
+    replace: {old: "output[:, index] = x, v", new: "v = v * (1 - 1e-5)\n        output[:, index] = x, v"}
+    expected: KILLED
+    detected_by: [oscillator.reference, oscillator.energy]
+  - id: semi_implicit_euler
+    class: discretisation_order
+    base: rk4.py
+    description: A first-order symplectic method replaces the final Runge-Kutta update.
+    replace:
+      old: |-
+        x = x + h / 6 * (x1 + 2 * x2 + 2 * x3 + x4)
+                    v = v + h / 6 * (v1 + 2 * v2 + 2 * v3 + v4)
+      new: |-
+        v = v + h * v1
+                    x = x + h * v
+    expected: KILLED
+    detected_by: [oscillator.reference, oscillator.energy]
+  - id: centimetres
+    class: unit_scale
+    base: rk4.py
+    description: The output is in centimetres although metres are declared.
+    replace: {old: "return output", new: "return output * 100"}
+    expected: KILLED
+    detected_by: [oscillator.reference, oscillator.initial]
+  - id: rearranged_force
+    class: equivalent
+    base: rk4.py
+    description: The sign is applied to the displacement instead of the stiffness.
+    replace: {old: "return -stiffness * x / mass", new: "return stiffness * -x / mass"}
+    expected: EQUIVALENT_CANDIDATE
+    reason: Negation is exact in floating-point arithmetic, so both products are identical.

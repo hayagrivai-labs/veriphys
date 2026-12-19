@@ -1,0 +1,212 @@
+schema: veriphys.contract
+schema_version: "1.0"
+metadata:
+  id: ode.exponential_decay
+  title: Exponential decay
+  version: 1.0.0
+  authors: [VeriPhys contributors]
+  description: First-order decay of a concentration with a constant positive rate.
+  tags: [ode, linear, closed-form]
+  review: {status: NOT_REVIEWED}
+problem:
+  domain: ode
+  variables:
+    - {symbol: t, role: independent, unit: s, description: time}
+    - {symbol: y, role: state, unit: mol/m^3, description: concentration}
+  parameters:
+    - name: rate
+      symbol: k
+      unit: 1/s
+      nominal: 0.7
+      constraint: {gt: 0}
+      range: {min: 0.1, max: 3.0}
+      description: decay rate
+  equations:
+    - {id: decay, display: "dy/dt = -k y"}
+  assumptions:
+    - id: constant_rate
+      statement: The rate is positive and does not depend on time or concentration.
+      review: {status: NOT_REVIEWED}
+  exclusions: ["Sources, transport and measurement noise are not modelled."]
+  derivatives: {y: -k*y}
+  initial_conditions:
+    - {state: y, symbol: y0, nominal: 2.0, range: {min: 0.1, max: 10.0}}
+  grid: {start: 0.0, stop: 5.0, samples: 101}
+claims:
+  - id: decay.reference
+    statement: The output equals the closed-form solution within the stated limit.
+    required: true
+    target: code_verification
+    applicability:
+      assumptions: [constant_rate]
+      scope: sampled rates, initial values and times
+    predicate: {kind: reference_agreement, oracle: closed_form}
+  - id: decay.numerical
+    statement: The output agrees with a separate numerical solution.
+    required: true
+    target: code_verification
+    applicability:
+      assumptions: [constant_rate]
+      scope: sampled rates, initial values and times
+    predicate: {kind: differential_agreement, oracle: dop853}
+  - id: decay.residual
+    statement: Consecutive output samples are connected by the declared equation.
+    required: true
+    target: code_verification
+    applicability:
+      assumptions: [constant_rate]
+      scope: sampled rates, initial values and times
+    predicate: {kind: residual_bound}
+  - id: decay.initial
+    statement: The output starts at the given initial concentration.
+    required: true
+    target: code_verification
+    applicability: {assumptions: [], scope: sampled initial values}
+    predicate: {kind: initial_condition}
+  - id: decay.monotone
+    statement: The concentration never increases.
+    required: true
+    target: solution_verification
+    applicability: {assumptions: [constant_rate], scope: "sampled times, for positive rates"}
+    predicate: {kind: invariant, quantity: y, unit: mol/m^3, relation: nonincreasing}
+  - id: decay.linearity
+    statement: Halving the initial concentration halves the whole solution.
+    required: true
+    target: code_verification
+    applicability: {assumptions: [constant_rate], scope: pairs of runs inside the domain}
+    predicate:
+      kind: metamorphic_relation
+      constants: {a: 0.5}
+      initial_conditions: {y: a*y0}
+      expected: {y: a*y}
+  - id: decay.bound
+    statement: The magnitude stays below the initial value.
+    required: true
+    target: solution_verification
+    applicability: {assumptions: [constant_rate], scope: sampled times}
+    predicate: {kind: stability_or_domain, bounds: {y: y0}}
+  - id: decay.sensitivity
+    statement: The response to a 5 % change of each input equals the closed-form response.
+    required: true
+    target: code_verification
+    applicability:
+      assumptions: [constant_rate]
+      scope: the nominal point, the explicit case and two sampled points
+    predicate: {kind: parameter_sensitivity, oracle: closed_form, relative_step: 0.05}
+  - id: decay.units
+    statement: The contract's equation and reference are dimensionally consistent.
+    required: true
+    target: specification
+    applicability: {assumptions: [], scope: the contract text}
+    predicate: {kind: dimensional_consistency}
+  - id: decay.order
+    statement: A fixed-step classical Runge-Kutta method converges with order four.
+    required: false
+    target: solution_verification
+    applicability:
+      assumptions: [constant_rate]
+      scope: the nominal point, for fixed-step methods only
+    predicate:
+      kind: convergence_order
+      oracle: closed_form
+      step_key: max_step
+      levels: [0.5, 0.25, 0.125, 0.0625]
+      expected: 4.0
+      minimum: 3.7
+      maximum: 4.5
+oracles:
+  - id: closed_form
+    version: 1.0.0
+    kind: analytical
+    description: y0 exp(-k t), from separation of variables.
+    implementation: {type: expression, expressions: {y: y0*exp(-k*t)}}
+    provenance:
+      derivation_reference: derivation.md
+      equations: ["derivation:separation-of-variables"]
+      implementation: ["veriphys.contracts.expressions"]
+      libraries: [numpy]
+      datasets: []
+      discretisation: []
+      parameters: ["contract:parameter-values"]
+      conditions: ["contract:initial-and-boundary-data"]
+      tolerances: ["contract:tolerances"]
+      review: {status: NOT_REVIEWED}
+  - id: dop853
+    version: 1.0.0
+    kind: numerical
+    description: Adaptive eighth-order Runge-Kutta solution of the declared equation.
+    implementation: {type: builtin, name: ode.numerical.dop853}
+    provenance: {review: {status: NOT_REVIEWED}}
+oracle_relationships:
+  - between: [closed_form, dop853]
+    asserted: PARTIALLY_DEPENDENT
+    justification: Both take inputs and limits from this contract, and both use NumPy.
+verification:
+  random_seed: 20261219
+  tolerances:
+    decay.reference:
+      absolute: 1.0e-8
+      relative: 1.0e-7
+      norm: max
+      rationale: The a-priori error of RK4 at step 0.01 is below 3e-9 relative; see derivation.md.
+    decay.numerical:
+      absolute: 1.0e-8
+      relative: 1.0e-7
+      norm: max
+      rationale: Same limit as the reference comparison. DOP853 runs at 1e-12.
+    decay.residual:
+      absolute: 1.0e-8
+      relative: 1.0e-7
+      norm: max
+      rationale: The error made in one sample interval is below the global error.
+    decay.initial:
+      absolute: 1.0e-9
+      relative: 1.0e-9
+      norm: max
+      rationale: The initial value is an input, so only rounding is allowed.
+    decay.monotone:
+      absolute: 1.0e-8
+      relative: 1.0e-7
+      norm: max
+      rationale: A spurious rise cannot exceed the error allowed against the reference.
+    decay.linearity:
+      absolute: 2.0e-8
+      relative: 2.0e-7
+      norm: max
+      rationale: Two runs, each within the reference limit.
+    decay.bound:
+      absolute: 1.0e-8
+      relative: 1.0e-7
+      norm: max
+      rationale: Same limit as the reference comparison.
+    decay.sensitivity:
+      absolute: 2.0e-8
+      relative: 2.0e-7
+      norm: max
+      rationale: Two runs, each within the reference limit.
+  sampling:
+    explicit_cases:
+      - id: slow
+        parameters: {rate: 0.1}
+        initial: {y: 10.0}
+        reason: Almost constant solution.
+    boundary_cases: true
+    quasi_random_cases: 12
+  search: {enabled: true, required: true, rounds: 3, cases_per_round: 12, shrink_iterations: 8}
+  budgets: {max_cases: 1500, max_mutants: 60, max_seconds: 600}
+  runner:
+    backend: docker
+    network: disabled
+    cpu_limit: 1.0
+    memory_limit_mb: 512
+    batch_seconds: 120
+    case_seconds: 10
+    max_output_mb: 64
+candidate:
+  adapter: veriphys.adapter.ode.v1
+  callable: solve
+  output_units: {y: mol/m^3}
+  config: {max_step: 0.01}
+limitations:
+  - The claims hold for this linear model only and say nothing about a real reaction.
+  - Behaviour between the 101 sample times is not observed directly.

@@ -1,0 +1,134 @@
+# A nonlinear test problem that is not part of the benchmark corpus.
+schema: veriphys.contract
+schema_version: "1.0"
+metadata:
+  id: test.logistic_growth
+  title: Logistic growth
+  version: 1.0.0
+  authors: [VeriPhys contributors]
+  description: Test fixture for the verification engine. One state, nonlinear, closed form known.
+  review: {status: NOT_REVIEWED}
+problem:
+  domain: ode
+  variables:
+    - {symbol: t, role: independent, unit: s, description: time}
+    - {symbol: N, role: state, unit: kg, description: biomass}
+  parameters:
+    - {name: rate, symbol: r, unit: 1/s, nominal: 0.8, constraint: {gt: 0}, range: {min: 0.2, max: 2.0}, description: growth rate}
+    - {name: capacity, symbol: K, unit: kg, nominal: 3.0, constraint: {gt: 0}, range: {min: 1.0, max: 6.0}, description: carrying capacity}
+  equations:
+    - {id: logistic, display: "dN/dt = r N (1 - N/K)"}
+  assumptions:
+    - {id: closed_population, statement: No migration., review: {status: NOT_REVIEWED}}
+  derivatives: {N: "r*N - r*N**2/K"}
+  initial_conditions:
+    - {state: N, symbol: N0, nominal: 0.5, range: {min: 0.1, max: 4.0}}
+  grid: {start: 0.0, stop: 6.0, samples: 121}
+claims:
+  - id: reference
+    statement: The output matches the closed-form logistic curve.
+    required: true
+    target: code_verification
+    applicability: {assumptions: [closed_population], scope: sampled parameters and times}
+    predicate: {kind: reference_agreement, oracle: closed_form}
+  - id: numerical
+    statement: The output matches a separate numerical solution.
+    required: true
+    target: code_verification
+    applicability: {assumptions: [closed_population], scope: sampled parameters and times}
+    predicate: {kind: differential_agreement, oracle: dop853}
+  - id: residual
+    statement: The output satisfies the declared equation between samples.
+    required: true
+    target: code_verification
+    applicability: {assumptions: [closed_population], scope: sampled parameters and times}
+    predicate: {kind: residual_bound}
+  - id: start
+    statement: The output starts at the initial value.
+    required: true
+    target: code_verification
+    applicability: {assumptions: [], scope: sampled parameters}
+    predicate: {kind: initial_condition}
+  - id: scaling
+    statement: Scaling the initial value and the capacity scales the solution.
+    required: true
+    target: code_verification
+    applicability: {assumptions: [closed_population], scope: sampled parameters and times}
+    predicate:
+      kind: metamorphic_relation
+      constants: {a: 1.5}
+      parameters: {capacity: a*K}
+      initial_conditions: {N: a*N0}
+      expected: {N: a*N}
+  - id: below_bound
+    statement: The population stays below the larger of the initial value and the capacity.
+    required: true
+    target: solution_verification
+    applicability: {assumptions: [closed_population], scope: sampled parameters and times}
+    predicate: {kind: stability_or_domain, bounds: {N: "(N0 + K + abs(N0 - K))/2"}}
+  - id: units
+    statement: The declared equations are dimensionally consistent.
+    required: true
+    target: specification
+    applicability: {assumptions: [], scope: the contract}
+    predicate: {kind: dimensional_consistency}
+  - id: order
+    statement: Classical RK4 converges with order four.
+    required: false
+    target: solution_verification
+    applicability: {assumptions: [], scope: nominal parameters}
+    predicate:
+      {kind: convergence_order, oracle: closed_form, step_key: max_step, levels: [0.4, 0.2, 0.1, 0.05], expected: 4.0, minimum: 3.7, maximum: 4.5}
+  - id: response
+    statement: The response to each input matches the closed form.
+    required: true
+    target: code_verification
+    applicability: {assumptions: [closed_population], scope: nominal and a few other points}
+    predicate: {kind: parameter_sensitivity, oracle: closed_form, relative_step: 0.05}
+oracles:
+  - id: closed_form
+    version: 1.0.0
+    kind: analytical
+    description: Textbook solution by separation of variables.
+    implementation:
+      type: expression
+      expressions: {N: "K/(1 + (K - N0)/N0*exp(-r*t))"}
+    provenance:
+      derivation_reference: separation of variables
+      equations: ["derivation:logistic-separation"]
+      implementation: ["veriphys.contracts.expressions"]
+      libraries: [numpy]
+      datasets: []
+      discretisation: []
+      parameters: ["contract:parameter-values"]
+      conditions: ["contract:initial-and-boundary-data"]
+      tolerances: ["contract:tolerances"]
+      review: {status: NOT_REVIEWED}
+  - id: dop853
+    version: 1.0.0
+    kind: numerical
+    description: Adaptive Runge-Kutta solution of the declared equation.
+    implementation: {type: builtin, name: ode.numerical.dop853}
+    provenance:
+      review: {status: NOT_REVIEWED}
+verification:
+  random_seed: 20261219
+  tolerances:
+    reference: {absolute: 1.0e-6, relative: 1.0e-6, norm: max, rationale: RK4 at step 0.01 has an error near 1e-9.}
+    numerical: {absolute: 1.0e-6, relative: 1.0e-6, norm: max, rationale: RK4 at step 0.01 has an error near 1e-9.}
+    residual: {absolute: 1.0e-7, relative: 1.0e-7, norm: max, rationale: One interval of 0.05 s.}
+    start: {absolute: 1.0e-12, relative: 1.0e-12, norm: max, rationale: Rounding only.}
+    scaling: {absolute: 1.0e-9, relative: 1.0e-9, norm: max, rationale: RK4 commutes with scaling up to rounding.}
+    below_bound: {absolute: 1.0e-6, relative: 1.0e-6, norm: max, rationale: Same as the reference limit.}
+    response: {absolute: 1.0e-6, relative: 1.0e-6, norm: max, rationale: Two runs within the reference limit.}
+  sampling: {boundary_cases: true, quasi_random_cases: 8}
+  search: {enabled: true, required: true, rounds: 2, cases_per_round: 10, shrink_iterations: 6}
+  budgets: {max_cases: 600, max_mutants: 60, max_seconds: 300}
+  runner: {backend: docker, network: disabled, cpu_limit: 1.0, memory_limit_mb: 512, batch_seconds: 60, case_seconds: 10, max_output_mb: 64}
+candidate:
+  adapter: veriphys.adapter.ode.v1
+  callable: solve
+  output_units: {N: kg}
+  config: {max_step: 0.01}
+limitations:
+  - Only sampled inputs are examined.

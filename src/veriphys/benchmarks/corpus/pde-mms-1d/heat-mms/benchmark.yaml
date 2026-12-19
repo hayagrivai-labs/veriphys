@@ -1,0 +1,15 @@
+schema: veriphys.benchmark_case
+schema_version: "1.0"
+id: pde-mms-1d/heat-mms
+version: 1.0.0
+title: One-dimensional heat equation with a manufactured solution
+licence: Apache-2.0
+authors: [VeriPhys contributors]
+origin: Original work. No third-party code or data.
+correct:
+  ftcs.py: Forward Euler in time, central differences in space
+  btcs.py: Backward Euler in time, central differences in space
+  method_of_lines.py: Central differences in space, SciPy LSODA in time
+limitations:
+  - "Code verification only; no measured data and no statement about real heat transfer."
+  - "Smooth solution, constant diffusivity, one dimension, homogeneous Dirichlet data."

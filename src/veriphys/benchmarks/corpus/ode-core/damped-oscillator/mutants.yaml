@@ -1,0 +1,177 @@
+# Expected outcomes were written before the first evaluation. See docs/benchmarks/protocol.md.
+# `detected_by` lists obligations that must fail; other obligations may fail as well.
+schema: veriphys.mutants
+schema_version: "1.0"
+mutants:
+  - id: reversed_spring_sign
+    class: equation_sign_or_term
+    base: rk4.py
+    description: The restoring force pushes away from equilibrium.
+    replace: {old: "return -(damping * v + stiffness * x) / mass", new: "return -(damping * v - stiffness * x) / mass"}
+    expected: KILLED
+    detected_by: [oscillator.reference, oscillator.residual]
+  - id: reversed_damping_sign
+    class: equation_sign_or_term
+    base: rk4.py
+    description: Damping feeds energy into the motion.
+    replace: {old: "return -(damping * v + stiffness * x) / mass", new: "return -(-damping * v + stiffness * x) / mass"}
+    expected: KILLED
+    detected_by: [oscillator.reference, oscillator.residual, oscillator.energy]
+  - id: omitted_damping
+    class: equation_sign_or_term
+    base: rk4.py
+    description: The damping term is missing.
+    replace: {old: "return -(damping * v + stiffness * x) / mass", new: "return -(stiffness * x) / mass"}
+    expected: KILLED
+    detected_by: [oscillator.reference, oscillator.residual]
+  - id: omitted_spring
+    class: equation_sign_or_term
+    base: rk4.py
+    description: The restoring force is missing.
+    replace: {old: "return -(damping * v + stiffness * x) / mass", new: "return -(damping * v) / mass"}
+    expected: KILLED
+    detected_by: [oscillator.reference, oscillator.residual]
+  - id: doubled_stiffness
+    class: coefficient_or_parameter
+    base: rk4.py
+    description: The stiffness is counted twice, as for two springs in parallel.
+    replace: {old: "return -(damping * v + stiffness * x) / mass", new: "return -(damping * v + 2 * stiffness * x) / mass"}
+    expected: KILLED
+    detected_by: [oscillator.reference, oscillator.residual]
+  - id: ignored_mass
+    class: coefficient_or_parameter
+    base: rk4.py
+    description: The force is used as the acceleration.
+    replace: {old: "return -(damping * v + stiffness * x) / mass", new: "return -(damping * v + stiffness * x)"}
+    expected: KILLED
+    detected_by: [oscillator.reference, oscillator.residual, oscillator.inertia_scaling]
+  - id: mass_applied_twice
+    class: coefficient_or_parameter
+    base: rk4.py
+    description: The force is divided by the mass twice.
+    replace: {old: "return -(damping * v + stiffness * x) / mass", new: "return -(damping * v + stiffness * x) / mass**2"}
+    expected: KILLED
+    detected_by: [oscillator.reference, oscillator.residual, oscillator.inertia_scaling]
+  - id: swapped_coefficients
+    class: coefficient_or_parameter
+    base: rk4.py
+    description: Damping and stiffness are exchanged when the parameters are read.
+    replace: {old: 'damping = parameters["damping"]', new: 'damping = parameters["stiffness"]'}
+    expected: KILLED
+    detected_by: [oscillator.reference, oscillator.residual]
+  - id: clipped_damping
+    class: domain_handling
+    base: rk4.py
+    description: Damping above 5 kg/s is silently clipped, which only matters for strong damping.
+    replace: {old: 'damping = parameters["damping"]', new: 'damping = min(parameters["damping"], 5.0)'}
+    expected: KILLED
+    detected_by: [oscillator.reference, oscillator.residual]
+  - id: ignored_initial_velocity
+    class: initial_or_boundary_condition
+    base: rk4.py
+    description: The motion always starts from rest.
+    replace: {old: "x, v = initial_state", new: "x, v = initial_state[0], 0.0"}
+    expected: KILLED
+    detected_by: [oscillator.reference, oscillator.initial]
+  - id: negated_initial_displacement
+    class: initial_or_boundary_condition
+    base: rk4.py
+    description: The initial displacement has the wrong sign.
+    replace: {old: "x, v = initial_state", new: "x, v = -initial_state[0], initial_state[1]"}
+    expected: KILLED
+    detected_by: [oscillator.reference, oscillator.initial]
+  - id: swapped_components
+    class: ordering_or_indexing
+    base: rk4.py
+    description: Velocity is returned in the first row and displacement in the second.
+    replace: {old: "return output", new: "return output[::-1]"}
+    expected: KILLED
+    detected_by: [oscillator.reference, oscillator.initial]
+  - id: late_output
+    class: output_extraction
+    base: rk4.py
+    description: Every output sample is delayed by one interval.
+    replace: {old: "return output", new: "return output[:, [0, *range(len(t_eval) - 1)]]"}
+    expected: KILLED
+    detected_by: [oscillator.reference, oscillator.residual]
+  - id: millimetres
+    class: unit_scale
+    base: rk4.py
+    description: The output is in millimetres although metres are declared.
+    replace: {old: "return output", new: "return output * 1000"}
+    expected: KILLED
+    detected_by: [oscillator.reference, oscillator.initial]
+  - id: wrong_weights
+    class: discretisation_order
+    base: rk4.py
+    description: Equal Runge-Kutta weights for the displacement, which lowers the order to two.
+    replace: {old: "x = x + h / 6 * (x1 + 2 * x2 + 2 * x3 + x4)", new: "x = x + h / 4 * (x1 + x2 + x3 + x4)"}
+    expected: KILLED
+    detected_by: [oscillator.reference]
+  - id: ignored_step_limit
+    class: solver_configuration
+    base: rk4.py
+    description: The configured step is ignored and one step is taken per output interval.
+    replace: {old: "steps = max(1, math.ceil(interval / max_step - 1e-9))", new: "steps = 1"}
+    expected: KILLED
+    detected_by: [oscillator.reference]
+  - id: slightly_larger_step
+    class: solver_configuration
+    base: rk4.py
+    description: The step is 20 % larger than configured.
+    replace: {old: 'max_step = config["max_step"]', new: 'max_step = 1.2 * config["max_step"]'}
+    expected: SURVIVED
+    reason: >-
+      Its error is about twice that of the correct program and still well inside the declared
+      limit. It shows the resolution of the contract, not a fault of a check.
+  - id: hidden_noise
+    class: reproducibility
+    base: rk4.py
+    description: Random noise of 1e-10 is added, far below every accuracy limit.
+    replace: {old: "return output", new: "return output + 1e-10 * np.random.default_rng().random(output.shape)"}
+    expected: KILLED
+    detected_by: [candidate.interface.repeatability]
+  - id: interior_nan
+    class: non_finite
+    base: rk4.py
+    description: One interior sample is NaN.
+    replace: {old: "return output", new: "output[0, len(t_eval) // 2] = np.nan\n    return output"}
+    expected: KILLED
+    detected_by: [candidate.interface.conformance]
+  - id: complex_output
+    class: output_extraction
+    base: rk4.py
+    description: The output is complex with a zero imaginary part.
+    replace: {old: "return output", new: "return output + 0j"}
+    expected: KILLED
+    detected_by: [candidate.interface.conformance]
+  - id: transposed_output
+    class: ordering_or_indexing
+    base: rk4.py
+    description: The output has times in rows and components in columns.
+    replace: {old: "return output", new: "return output.T"}
+    expected: KILLED
+    detected_by: [candidate.interface.conformance]
+  - id: wrong_critical_branch
+    class: regime_branch
+    base: closed_form.py
+    description: The secular term is missing at critical damping; other regimes are correct.
+    replace:
+      old: "return np.array([decay * (x0 + b * t), decay * (b - gamma * (x0 + b * t))])"
+      new: "return np.array([decay * x0, -gamma * decay * x0])"
+    expected: KILLED
+    detected_by: [oscillator.reference]
+  - id: overdamped_sign
+    class: regime_branch
+    base: closed_form.py
+    description: One amplitude has the wrong sign in the overdamped regime only.
+    replace: {old: "b = (slow * x0 - v0) / (slow - fast)", new: "b = (v0 - slow * x0) / (slow - fast)"}
+    expected: KILLED
+    detected_by: [oscillator.reference, oscillator.initial]
+  - id: reordered_sum
+    class: equivalent
+    base: rk4.py
+    description: The two forces are added in the other order.
+    replace: {old: "return -(damping * v + stiffness * x) / mass", new: "return -(stiffness * x + damping * v) / mass"}
+    expected: EQUIVALENT_CANDIDATE
+    reason: Addition of two terms commutes, also in floating-point arithmetic.

@@ -1,0 +1,241 @@
+schema: veriphys.contract
+schema_version: "1.0"
+metadata:
+  id: pde.heat_mms_1d
+  title: One-dimensional heat equation with a manufactured solution
+  version: 1.0.0
+  authors: [VeriPhys contributors]
+  description: >-
+    Code verification of 1-D diffusion solvers with the method of manufactured solutions. The
+    source term is chosen so that a simple function solves the equation exactly.
+  tags: [pde, diffusion, mms]
+  review: {status: NOT_REVIEWED}
+problem:
+  domain: pde
+  form: diffusion_1d
+  space: x
+  time: t
+  field: u
+  diffusivity: a
+  length: L
+  variables:
+    - {symbol: t, role: independent, unit: s, description: time}
+    - {symbol: x, role: independent, unit: m, description: position}
+    - {symbol: u, role: state, unit: K, description: temperature difference}
+  parameters:
+    - name: diffusivity
+      symbol: a
+      unit: m^2/s
+      nominal: 1.2
+      constraint: {gt: 0}
+      range: {min: 0.5, max: 2.0}
+      description: constant diffusivity
+    - name: length
+      symbol: L
+      unit: m
+      nominal: 0.9
+      constraint: {gt: 0}
+      range: {min: 0.8, max: 1.25}
+      description: length of the interval
+    - name: amplitude
+      symbol: U
+      unit: K
+      nominal: 1.5
+      constraint: {gt: 0}
+      range: {min: 0.5, max: 2.0}
+      description: amplitude of the manufactured solution
+    - name: decay_time
+      symbol: T
+      unit: s
+      nominal: 0.5
+      constraint: {gt: 0}
+      range: {min: 0.25, max: 1.0}
+      description: decay time of the manufactured solution
+  equations:
+    - {id: heat, display: "u_t = a u_xx + s(x, t)"}
+    - {id: manufactured, display: "u* = U exp(-t/T) sin(pi x/L)"}
+  assumptions:
+    - id: constant_diffusivity
+      statement: The diffusivity is constant in space and time.
+      review: {status: NOT_REVIEWED}
+    - id: smooth_solution
+      statement: The manufactured solution is smooth, so the formal order of a scheme is observable.
+      review: {status: NOT_REVIEWED}
+  exclusions: ["This problem is artificial. It does not describe a measured heat flow."]
+  source: (a*(pi/L)**2 - 1/T)*U*exp(-t/T)*sin(pi*x/L)
+  initial: U*sin(pi*x/L)
+  boundary_left: 0*U
+  boundary_right: 0*U
+  grid: {stop: 0.1, nodes: 41, diffusion_number: 0.4}
+claims:
+  - id: heat.reference
+    statement: The output equals the manufactured solution within the discretisation error bound.
+    required: true
+    target: code_verification
+    applicability:
+      assumptions: [constant_diffusivity, smooth_solution]
+      scope: "all nodes and time levels of the declared mesh, at sampled parameters"
+    predicate: {kind: reference_agreement, oracle: manufactured}
+  - id: heat.numerical
+    statement: The output agrees with a Crank-Nicolson solution on a finer mesh.
+    required: true
+    target: code_verification
+    applicability:
+      assumptions: [constant_diffusivity, smooth_solution]
+      scope: "all nodes and time levels of the declared mesh, at sampled parameters"
+    predicate: {kind: differential_agreement, oracle: crank_nicolson}
+  - id: heat.residual
+    statement: The output satisfies the declared equation at interior nodes.
+    required: true
+    target: code_verification
+    applicability:
+      assumptions: [constant_diffusivity, smooth_solution]
+      scope: interior nodes and time midpoints of the declared mesh
+    predicate: {kind: residual_bound}
+  - id: heat.initial
+    statement: The first time level equals the declared initial profile.
+    required: true
+    target: code_verification
+    applicability: {assumptions: [], scope: all nodes at the first time level}
+    predicate: {kind: initial_condition}
+  - id: heat.boundary
+    statement: Both end nodes hold the declared boundary value at every time level.
+    required: true
+    target: code_verification
+    applicability: {assumptions: [], scope: both end nodes at every time level}
+    predicate: {kind: boundary_condition}
+  - id: heat.order
+    statement: >-
+      The error falls with second order when the time step follows the square of the mesh width.
+    required: true
+    target: solution_verification
+    applicability:
+      assumptions: [constant_diffusivity, smooth_solution]
+      scope: "the nominal parameters on four meshes with a dt/dx^2 = 0.4"
+    predicate:
+      kind: convergence_order
+      oracle: manufactured
+      levels: [11, 21, 41, 81]
+      expected: 2.0
+      minimum: 1.8
+      maximum: 2.3
+  - id: heat.bound
+    statement: The magnitude never exceeds the initial amplitude.
+    required: true
+    target: solution_verification
+    applicability:
+      assumptions: [constant_diffusivity, smooth_solution]
+      scope: all nodes and time levels of the declared mesh
+    predicate: {kind: stability_or_domain, bounds: {u: U}}
+  - id: heat.sensitivity
+    statement: The response of the final profile to a 10 % change of each input is correct.
+    required: true
+    target: code_verification
+    applicability:
+      assumptions: [constant_diffusivity, smooth_solution]
+      scope: "the final profile at the nominal point, the explicit case and two sampled points"
+    predicate: {kind: parameter_sensitivity, oracle: manufactured, relative_step: 0.1}
+  - id: heat.units
+    statement: The equation, source, data and reference are dimensionally consistent.
+    required: true
+    target: specification
+    applicability: {assumptions: [], scope: the contract text}
+    predicate: {kind: dimensional_consistency}
+oracles:
+  - id: manufactured
+    version: 1.0.0
+    kind: manufactured
+    description: The function from which the source term was derived.
+    implementation: {type: expression, expressions: {u: U*exp(-t/T)*sin(pi*x/L)}}
+    provenance:
+      derivation_reference: derivation.md
+      equations: ["derivation:manufactured-sine-profile"]
+      implementation: ["veriphys.contracts.expressions"]
+      libraries: [numpy]
+      datasets: []
+      discretisation: []
+      parameters: ["contract:parameter-values"]
+      conditions: ["contract:initial-and-boundary-data"]
+      tolerances: ["contract:tolerances"]
+      review: {status: NOT_REVIEWED}
+  - id: crank_nicolson
+    version: 1.0.0
+    kind: numerical
+    description: Trusted Crank-Nicolson solution with four times as many intervals.
+    implementation: {type: builtin, name: pde.diffusion_1d.crank_nicolson}
+    provenance:
+      equations: ["derivation:manufactured-sine-profile"]
+      review: {status: NOT_REVIEWED}
+oracle_relationships:
+  - between: [manufactured, crank_nicolson]
+    asserted: PARTIALLY_DEPENDENT
+    justification: >-
+      The source term used by the numerical route was derived from the manufactured solution.
+verification:
+  random_seed: 20261219
+  tolerances:
+    heat.reference:
+      absolute: 1.0e-6
+      relative: 4.0e-3
+      norm: max
+      rationale: >-
+        The a-priori bound for first order in time and second order in space is 1.7e-3 relative;
+        see derivation.md.
+    heat.numerical:
+      absolute: 1.0e-6
+      relative: 4.0e-3
+      norm: max
+      rationale: Same limit as the reference. The finer solution is about 16 times more accurate.
+    heat.residual:
+      absolute: 1.0e-6
+      relative: 3.0e-3
+      norm: max
+      rationale: >-
+        The truncation error of the stencils is below 1.1e-3 of the terms; see derivation.md.
+    heat.initial:
+      absolute: 1.0e-9
+      relative: 1.0e-9
+      norm: max
+      rationale: The initial profile is given, so only rounding is allowed.
+    heat.boundary:
+      absolute: 1.0e-9
+      relative: 1.0e-9
+      norm: max
+      rationale: The boundary value is given, so only rounding is allowed.
+    heat.bound:
+      absolute: 1.0e-6
+      relative: 4.0e-3
+      norm: max
+      rationale: Same limit as the reference comparison.
+    heat.sensitivity:
+      absolute: 2.0e-6
+      relative: 8.0e-3
+      norm: max
+      rationale: Two runs, each within the reference limit.
+  sampling:
+    explicit_cases:
+      - id: error_cancellation
+        parameters: {diffusivity: 0.5, length: 0.9, decay_time: 0.25}
+        reason: The time and space errors of the explicit scheme nearly cancel here.
+    boundary_cases: true
+    quasi_random_cases: 8
+  search: {enabled: true, required: true, rounds: 2, cases_per_round: 8, shrink_iterations: 6}
+  budgets: {max_cases: 800, max_mutants: 60, max_seconds: 900}
+  runner:
+    backend: docker
+    network: disabled
+    cpu_limit: 1.0
+    memory_limit_mb: 512
+    batch_seconds: 300
+    case_seconds: 30
+    max_output_mb: 256
+candidate:
+  adapter: veriphys.adapter.pde1d.v1
+  callable: solve
+  output_units: {u: K}
+  config: {}
+limitations:
+  - >-
+    This is code verification with a manufactured solution. It does not validate a heat-transfer
+    model.
+  - Only smooth solutions, constant diffusivity, one dimension and Dirichlet data are covered.

@@ -1,0 +1,84 @@
+# Expected outcomes were written before the first evaluation. See docs/benchmarks/protocol.md.
+# `detected_by` lists obligations that must fail; other obligations may fail as well.
+schema: veriphys.mutants
+schema_version: "1.0"
+mutants:
+  - id: growth_instead_of_decay
+    class: equation_sign_or_term
+    base: closed_form.py
+    description: The exponent has the wrong sign.
+    replace: {old: "math.exp(-rate * (t - start))", new: "math.exp(rate * (t - start))"}
+    expected: KILLED
+    detected_by: [decay.reference, decay.residual, decay.monotone, decay.bound]
+  - id: ignored_rate
+    class: coefficient_or_parameter
+    base: rk4.py
+    description: The rate is always 1/s.
+    replace: {old: 'rate = parameters["rate"]', new: "rate = 1.0"}
+    expected: KILLED
+    detected_by: [decay.reference, decay.residual, decay.sensitivity]
+  - id: squared_rate
+    class: coefficient_or_parameter
+    base: rk4.py
+    description: The rate is applied twice.
+    replace: {old: 'rate = parameters["rate"]', new: 'rate = parameters["rate"] ** 2'}
+    expected: KILLED
+    detected_by: [decay.reference, decay.residual]
+  - id: rate_as_half_life_constant
+    class: coefficient_or_parameter
+    base: closed_form.py
+    description: The rate is multiplied by ln 2, confusing the decay constant with a half-life rate.
+    replace: {old: "math.exp(-rate * (t - start))", new: "math.exp(-rate * math.log(2) * (t - start))"}
+    expected: KILLED
+    detected_by: [decay.reference, decay.residual]
+  - id: unit_initial_value
+    class: initial_or_boundary_condition
+    base: closed_form.py
+    description: The initial concentration is ignored and 1 is used.
+    replace: {old: "initial_state[0] * math.exp", new: "1.0 * math.exp"}
+    expected: KILLED
+    detected_by: [decay.reference, decay.initial, decay.linearity]
+  - id: late_output
+    class: output_extraction
+    base: rk4.py
+    description: Every output sample is delayed by one interval.
+    replace: {old: "return output", new: "return output[:, [0, *range(len(t_eval) - 1)]]"}
+    expected: KILLED
+    detected_by: [decay.reference, decay.residual]
+  - id: litres
+    class: unit_scale
+    base: rk4.py
+    description: The output is in mol/L although mol/m^3 is declared.
+    replace: {old: "return output", new: "return output / 1000"}
+    expected: KILLED
+    detected_by: [decay.reference, decay.initial]
+  - id: explicit_euler
+    class: discretisation_order
+    base: rk4.py
+    description: The first-order Euler update replaces the Runge-Kutta update.
+    replace: {old: "y = y + h / 6 * (k1 + 2 * k2 + 2 * k3 + k4)", new: "y = y + h * k1"}
+    expected: KILLED
+    detected_by: [decay.reference, decay.residual]
+  - id: constant_offset
+    class: equation_sign_or_term
+    base: closed_form.py
+    description: A background of 1e-4 mol/m^3 is added to every value.
+    replace: {old: "for t in t_eval]])", new: "for t in t_eval]]) + 1e-4"}
+    expected: KILLED
+    detected_by: [decay.reference, decay.initial, decay.linearity]
+  - id: floor_at_small_values
+    class: domain_handling
+    base: closed_form.py
+    description: Values below 1e-5 mol/m^3 are raised to 1e-5, which only fast decay reaches.
+    replace:
+      old: "return np.array([[initial_state[0] * math.exp(-rate * (t - start)) for t in t_eval]])"
+      new: "return np.array([[max(1e-5, initial_state[0] * math.exp(-rate * (t - start))) for t in t_eval]])"
+    expected: KILLED
+    detected_by: [decay.reference]
+  - id: factored_update
+    class: equivalent
+    base: closed_form.py
+    description: The sign is applied to the elapsed time instead of the rate.
+    replace: {old: "math.exp(-rate * (t - start))", new: "math.exp(rate * (start - t))"}
+    expected: EQUIVALENT_CANDIDATE
+    reason: Reversing a subtraction and negating a product are exact in floating-point arithmetic.
