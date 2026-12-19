@@ -28,6 +28,9 @@ jobs:
         # Replace COMMIT with the full SHA of the version you reviewed.
         run: python -m pip install "veriphys @ git+https://github.com/hayagrivai-labs/veriphys@COMMIT"
       - name: Validate the contract and freeze the plan
+        # A pull request can weaken its own contract. Require a review for the contract file, or
+        # judge by the contract of the base branch: check that branch out with actions/checkout and
+        # "path: base", and set CONTRACT to base/contract.yaml.
         run: |
           veriphys contract validate "$CONTRACT"
           veriphys plan "$CONTRACT" --out plan.json
