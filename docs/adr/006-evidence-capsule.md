@@ -18,9 +18,12 @@ A report without its inputs and outputs cannot be checked by someone else.
 
 ## Consequences
 
-- `evidence verify` finds damage and partial changes. Someone who rewrites all files and sums produces a consistent
-  forgery. `evidence replay` judges the stored outputs again and finds a forged verdict. Only a rerun of the candidate
-  finds forged outputs.
+- `evidence verify` finds damage and partial changes. It also derives the report again from the contract, the plan and
+  the check records, so a report cannot state more than its records support. This needs the build that made the capsule.
+  For another build the result is `PARTLY VERIFIED`.
+- Someone who rewrites all files and sums produces a consistent forgery. `evidence replay` judges the stored outputs
+  again, compares every record and searches even if the report says that no search was requested. It finds a forged
+  verdict. Only a rerun of the candidate finds forged outputs.
 - To show who made a capsule, sign the file with a tool of your choice or record it with SciProof.
 
 Code: `evidence/capsule.py`, `evidence/replay.py`. Tests: `tests/security/test_capsule.py`.

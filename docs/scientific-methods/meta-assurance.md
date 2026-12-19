@@ -14,12 +14,15 @@ Run it with `veriphys meta`. It uses the packaged cases and not your contract. A
 
 ## Result for this release
 
-90 of 90 listed defects are detected. The list was written by the authors of the checks, so this is a regression test and not an
+97 of 97 listed defects are detected. The list was written by the authors of the checks, so this is a regression test and not an
 estimate of reliability.
 
 The suite was not complete from the start. Its first run detected 89 of 90. A residual validator that ignored the last component passed
 all its controls, because the existing wrong trajectory also disturbed the first component. A control that changes only the acceleration was
 added. The expected outcome was not changed.
+
+The [independent review](../research/INDEPENDENT_REVIEW.md) then found defects of VeriPhys that no listed defect resembled, and noticed that the
+suite counted any error as a detection. Seven defects were added from its findings, and a detection now needs the expected cause.
 
 ## Known blind spots
 

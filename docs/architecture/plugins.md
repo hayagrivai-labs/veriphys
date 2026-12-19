@@ -35,6 +35,7 @@ Every entry has an id, a version, its domains and schema versions, whether it is
 ```python
 import numpy as np
 
+from veriphys.contracts.models import Bounds
 from veriphys.plugins import OracleProvider, register_oracle
 
 
@@ -51,8 +52,12 @@ register_oracle(
         summary="Closed form of exponential decay.",
         evaluate=decay,
         known={"equations": ("textbook:decay",), "libraries": ("numpy",)},
+        kind="analytical",
+        parameters={"rate": Bounds(gt=0)},
     )
 )
 ```
 
-Dimensions that `known` leaves out count as unknown, and the oracle graph then cannot call the route independent.
+- Dimensions that `known` leaves out count as unknown, and the oracle graph then cannot call the route independent.
+- `kind` is `analytical`, `manufactured` or `numerical`. A contract must repeat it, so a numerical solver cannot be presented as a reference solution.
+- `parameters` names the parameters that the function reads, with the values for which it is defined. A contract whose ranges go beyond them is refused.

@@ -9,7 +9,7 @@ First public version. It is an alpha release. The [release status](docs/release-
 ### Added
 
 - Contracts in YAML or JSON for initial value problems and 1-D diffusion, with units, domains, limits with rationales and oracle provenance.
-- Frozen verification plans that are made without a candidate, and a check that they accept an accurate solution.
+- Frozen verification plans that are made without a candidate, and a check that they accept an accurate solution and reject noise.
 - Eleven kinds of claims, adaptive search and simplified counterexamples.
 - A Docker sandbox for candidate programs. There is no unprotected alternative.
 - Supplied predictions for models that cannot run in the sandbox.

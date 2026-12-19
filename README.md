@@ -52,7 +52,7 @@ not certify anything.
 ## How it works
 
 - **Contract.** A YAML or JSON file with units, domains, claims, limits with reasons, and the origin of every reference.
-- **Frozen plan.** The planner accepts a contract and nothing else. The plan is refused if an accurate solution of the contract's own equations would not pass it.
+- **Frozen plan.** The planner accepts a contract and nothing else. The plan is refused if an accurate solution of the contract's own equations would not pass it, or if noise would.
 - **Checks.** Comparison with references, residuals, conserved or monotone quantities, initial and boundary data, symmetry relations, order of convergence, parameter sensitivity and bounds.
 - **Oracle graph.** It records what the references share. Two references that use the same formula are not presented as independent. Missing information counts as unknown.
 - **Search.** Further inputs are tried near the weakest points. A violation is simplified and run again.
@@ -80,7 +80,7 @@ detects 53 of the 60. See the [full results](docs/benchmarks/results.md) and the
 - [Architecture](docs/architecture/overview.md), [extensions](docs/architecture/plugins.md), [decisions](docs/adr/README.md)
 - [Threat model](docs/security/threat-model.md), [sandbox](docs/security/sandbox.md)
 - Integrations: [GitHub Actions](docs/integrations/github-actions.md), [SciProof](docs/integrations/sciproof.md), [predictions](docs/integrations/predictions.md)
-- [Acceptance criteria and evidence](docs/acceptance.md), [prior art](docs/research/PRIOR_ART.md)
+- [Acceptance criteria and evidence](docs/acceptance.md), [independent review of the code](docs/research/INDEPENDENT_REVIEW.md), [prior art](docs/research/PRIOR_ART.md)
 
 ## Python
 

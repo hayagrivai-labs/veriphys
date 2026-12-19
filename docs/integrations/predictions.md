@@ -25,4 +25,5 @@ np.savez("predictions.npz", **{item["name"]: my_model(item) for item in requests
 - Nothing shows how the numbers were made. The report marks them as supplied predictions, and the assurance profile cannot become high.
 - Adaptive search is impossible, because it needs new evaluations. If the contract has `verification.search.required: true`, the result is at best
   `INCONCLUSIVE`. Set it to `false` in contracts for this route. The report still shows that the search was not run.
+- Use `numpy.savez`. Files from `numpy.savez_compressed` are refused, because damaged or hostile compressed data is hard to handle safely.
 - A missing array counts as not executed. A wrong shape or a value that is not finite counts as invalid output of the model.

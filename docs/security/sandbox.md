@@ -29,8 +29,10 @@ docker run --network none --user 65532:65532 --read-only --cap-drop ALL
 
 1. VeriPhys copies the candidate's files into a new temporary folder. Symbolic links, special files and trees above 500 files or 20 MB are refused. The
    candidate digest covers exactly these files.
-2. The harness starts one forked child per case. A crash or an endless loop loses only that case.
-3. Results come back as frames on standard output. The candidate's own output goes to a bounded log.
+2. The harness starts one forked child per case. A crash or an endless loop loses only that case. After each case the harness, which is process 1 of the
+   container, kills everything that is left.
+3. Results come back as frames on standard output. The harness writes each frame again from its status, message and array, so a candidate cannot add
+   anything else. The candidate's own output goes to a bounded log.
 4. The verifier checks type, shape and finiteness of every array. Then the container is removed.
 
 ## Limits
@@ -50,7 +52,7 @@ several containers.
 
 ## Requirements
 
-Linux containers, seccomp, and memory and PID limits. VeriPhys asks the engine for these and stops if one is missing. On Windows and macOS use Docker Desktop or another
+Linux containers, a seccomp profile, and limits on memory, swap, PIDs and CPU time. VeriPhys asks the engine for these and stops if one is missing. On Windows and macOS use Docker Desktop or another
 engine that runs Linux containers. `multiprocessing` with shared memory does not work, because the container has no `/dev/shm`.
 
 ## Status of verification

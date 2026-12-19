@@ -11,7 +11,7 @@
 | `predictions export CONTRACT --out FILE` | lists the inputs at which a model must be evaluated |
 | `predictions judge CONTRACT FILE.npz` | judges numbers that a model produced elsewhere |
 | `evidence inspect CAPSULE [--json]` | shows what a capsule contains |
-| `evidence verify CAPSULE` | checks checksums, schemas and cross-references |
+| `evidence verify CAPSULE` | checks checksums, schemas and cross-references, and derives the verdicts from the checks again |
 | `evidence replay CAPSULE [--candidate SPEC]` | judges the stored outputs again, or runs the candidate again |
 | `evidence counterexamples CAPSULE --out FILE` | exports failing inputs as a supplemental file |
 | `report SOURCE --format html\|json --out FILE` | renders the report of a capsule or of a report file |
@@ -50,6 +50,9 @@ into the sandbox and determines the candidate digest. The verifier process never
 | 3 | infrastructure error, for example no sandbox |
 | 4 | invalid contract, plan or report |
 | 5 | the evidence is damaged or does not replay |
+| 64 | the command line is wrong |
 
 `benchmark run` and `meta` return 1 if an outcome differs from the recorded expectation. `contract validate`, `evidence verify` and `report`
-return 0 when the document is sound, whatever verdict it contains.
+return 0 when the document is sound, whatever verdict it contains. `evidence verify` returns 2 and prints `PARTLY VERIFIED` for a capsule of
+another VeriPhys build: its checksums and links are in order, but this build cannot derive its plan and verdicts. An unexpected error inside
+VeriPhys returns 3 and never 1.

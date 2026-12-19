@@ -3,8 +3,8 @@
 ```text
  contract.yaml ──► parser ──► semantics ──► planner ──► frozen plan ──► qualification
                                               │                             │
-                                 no candidate up to this point              │ the plan must accept an
-                                                                            ▼ accurate solution
+                                 no candidate up to this point              │ the plan must accept an accurate
+                                                                            ▼ solution and reject noise
  candidate ──► copied, hashed ──► runner (Docker) ──► arrays ──► checks, search, shrinking
                                                                             │
                                   mutation analysis, meta-assurance ──► report ──► capsule, HTML
@@ -16,7 +16,8 @@
    tolerances. Expressions have their own small grammar.
 2. **Plan.** `planning/` and `obligations/` turn claims into obligations and concrete checks. The functions accept a contract and nothing else. The plan
    records the digests of the contract, of the registries and of the VeriPhys sources.
-3. **Qualification.** The frozen checks are applied to an accurate numerical solution of the contract's own equations. A contract that would reject it is refused.
+3. **Qualification.** The frozen checks are applied to an accurate numerical solution of the contract's own equations, and to the same solution with errors
+   of its own size. A contract that rejects the first or accepts the second is refused.
 4. **Execution.** `runners/` sends numeric requests to the candidate and receives arrays. `ExecutionSession` applies the budgets and stores every
    outcome under the digest of its request.
 5. **Decision.** `validators/` maps a point to requests and the resulting arrays to a measurement. One function, `decide`, turns a measurement and its limit into a status.
@@ -50,7 +51,8 @@ See the [threat model](../security/threat-model.md).
 ## Status rules
 
 - A check has the status `PASS`, `FAIL`, `INCONCLUSIVE`, `ERROR` or `NOT_RUN`.
-- A required claim fails if one of its required checks fails. It passes only if all of them pass.
+- A claim fails if one of its checks fails. It passes only if all of them pass. An obligation is required exactly when its claim is, so no required claim can
+  fail behind an overall `PASS`.
 - `overall_status` is `PASS` only if every required claim passed. A failure takes precedence over an undecided check, and everything else prevents `PASS`.
 - Mutation analysis, meta-assurance and the oracle graph are reported separately and never change a verdict.
 

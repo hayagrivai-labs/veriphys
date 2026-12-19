@@ -25,3 +25,10 @@ order is the least-squares slope of `log(error)` over `log(dx)`.
 
 The check assumes that the meshes are in the asymptotic range. The derivation estimates the error terms and names the
 parameters where errors in space and time cancel.
+
+## Schemes of higher order cannot pass this case
+
+The packaged contract requires an observed order between 1.8 and 2.3, so it describes second-order schemes. A correct program with a higher
+order, for example a compact fourth-order or a spectral method, meets every accuracy claim and still ends with `INCONCLUSIVE`: its order is
+above the declared maximum, or its errors are at rounding level already. This is a limit of corpus 1.0.0 and not a defect of such a program.
+To judge one, change `expected`, `minimum` and `maximum` of the claim `heat.order` in a copy of the contract, or make the claim optional.

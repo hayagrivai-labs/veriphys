@@ -28,6 +28,9 @@ For each component, `error <= absolute + relative * norm(reference)` with the ma
 because they can have different units. The report names the component closest to, or furthest beyond, its limit. Values that are
 not finite never give a `PASS`.
 
+A finite output can be so large that a derived quantity overflows, for example an energy computed from a velocity of 1e200. Such a point is
+`INCONCLUSIVE` for this claim. Claims about the output itself, such as the comparison with a reference, still fail.
+
 ## Points that cannot show anything
 
 If the reference is zero at every sample, almost any wrong program agrees with it. Such points are marked uninformative. A check
@@ -36,8 +39,12 @@ without an informative point is `INCONCLUSIVE`.
 ## Contract qualification
 
 Before a candidate is judged, VeriPhys solves the contract's own equations and applies the fixed checks to that solution. It also
-inserts closed forms into the equations with 40 digits. A contract that rejects its own solution is invalid. This catches wrong
-formulas, false conservation laws and limits that no program can meet.
+inserts closed forms into the equations and evaluates them with 50 digits. A contract that rejects its own solution is invalid. This catches
+wrong formulas, false conservation laws and limits that no program can meet.
+
+The opposite fault is a check that nothing can fail. VeriPhys therefore adds random errors as large as the solution itself and applies the
+checks again. A check that still passes, for example because its limit is far too wide, makes the contract invalid. Bounds on the magnitude are
+left out of this test, because they may be wide on purpose.
 
 Qualification has limits. It uses DOP853, so it shares that method with the `ode.numerical.dop853` oracle. It does not cover the
 convergence claim, because a reference solution has no step size to refine. It cannot notice that the equations are the wrong

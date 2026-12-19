@@ -28,7 +28,7 @@ For `w^2 < 0` the cosine and sine become hyperbolic functions of `b = sqrt(g^2 -
 
 ## How it is checked
 
-- For every plan, SymPy inserts expression oracles into the declared equations with 40 digits.
+- For every plan, VeriPhys inserts expression oracles into the declared equations and evaluates both sides with 50 digits.
 - `tests/scientific/test_references.py` compares the function with the matrix exponential of the first-order system,
   computed by mpmath with 50 digits. It covers undamped, underdamped, critical, overdamped and stiff cases and two cases a
   few parts in 10^8 from critical. The largest accepted difference is 2e-13 of the component's size.

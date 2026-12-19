@@ -25,6 +25,10 @@ veriphys contract validate my-project/contract.yaml
 
 The location of a candidate is never part of a contract.
 
+A document may be at most 1 MB. Hand-written YAML tags such as `!!int`, duplicate keys, more than 32 uses of aliases and several documents in one file are refused.
+
+An entry in `obligations` can choose another tolerance for a claim. It is required exactly when its claim is. To state optional evidence, write an optional claim.
+
 ## Problems that can be described
 
 - `domain: ode`. Initial value problems with named states. `derivatives` gives one expression per state. Several coupled, nonlinear and time-dependent equations are
@@ -36,7 +40,12 @@ Anything else is outside this release.
 ## Expressions
 
 Numbers, declared symbols, `pi`, `+ - * /`, parentheses, `**` with a numeric exponent, and `sin cos tan sinh cosh tanh exp log sqrt abs`. Expressions are parsed by
-VeriPhys and are never evaluated as Python. Dimensions are checked. An unknown unit is written `unknown`. It leads to a warning and to no dimension check.
+VeriPhys and are never evaluated as Python. The product of nested exponents may not exceed 64.
+
+## Units
+
+Every expression must have the dimension that its place requires, and also its scale. With `x` in mm, the equation `x' = v` needs `v` in mm/s. With `v` in m/s it would
+be wrong by a factor of 1000, so it is refused. A number in an expression carries no unit. An unknown unit is written `unknown`. It leads to a warning and to no check.
 
 ## Candidate interface
 
@@ -85,7 +94,18 @@ tolerances:
 ```
 
 The limit is `absolute + relative * norm(reference)` for each component. The absolute part has the unit of the compared quantity. Derive limits from an error estimate before you look at results.
-A limit of zero and a relative limit of 1 or more are rejected.
+A limit of zero and a relative limit of 1 or more are rejected. So is a limit that accepts errors as large as the solution; see
+[qualification](../scientific-methods/validators.md#contract-qualification).
+
+## Claims that cannot fail
+
+VeriPhys refuses a claim that no output can contradict: an invariant that contains no state, a relation that changes no input, or a contract whose only required claim is about
+its own units.
+
+## Domains
+
+The ranges of the parameters must lie inside the domain of every built-in oracle. Times must be far enough apart to be different 64-bit numbers. For `diffusion_1d`, no combination
+of declared values may need more than 20000 time steps.
 
 ## Conditions
 

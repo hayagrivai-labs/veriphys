@@ -10,6 +10,7 @@ Python 3.11, 3.12 and 3.13. *CI* means that the check needs Linux with Docker an
 | Installation from source, wheel and sdist | job `package` | local, CI |
 | Contracts in YAML and JSON, stable digests, safe failure | `test_parser.py`, `test_canonical.py` | local |
 | Checks of units, domains, limits and links | `test_semantics.py`, `test_units.py`, `test_expressions.py` | local |
+| Contracts that contradict themselves or cannot fail are refused | `test_qualification.py`, `test_engine.py` | local |
 | Frozen plan, planner without access to a candidate | `test_planner.py`, `test_planner_blindness.py` | local |
 | A run cannot change frozen obligations | `test_engine.py`, `test_planner.py` | local |
 | ODE and PDE cases with refinement of mesh and time step | `test_benchmarks.py`, `test_references.py` | local, CI |
@@ -28,7 +29,7 @@ Python 3.11, 3.12 and 3.13. *CI* means that the check needs Linux with Docker an
 | Assumptions, derivations and limits are written down | `derivation.md` of each case | local |
 | Assumptions, derivations and limits are **reviewed** | none; every record says `NOT_REVIEWED` | **not met** |
 | Expected outcomes are **reviewed** | none | **not met** |
-| Correct programs are accepted, seeded defects are classified | [results](benchmarks/results.md) | local, CI |
+| Correct programs are accepted, seeded defects are classified | [results](benchmarks/results.md); schemes above second order are an [exception](scientific-methods/heat-mms.md) | local, CI |
 | All damping regimes; energy condition only where it applies | `test_references.py`, `test_semantics.py` | local |
 | Claims about order name the refinement and the estimate | [validators](scientific-methods/validators.md) | local |
 | No proof is claimed from samples; code verification is not validation | report text, `test_html.py` | local |
@@ -41,6 +42,7 @@ Python 3.11, 3.12 and 3.13. *CI* means that the check needs Linux with Docker an
 | Options of the container | `test_runners.py` compares the complete command | local |
 | Behaviour of the container: user, capabilities, network, files, environment, limits | `test_docker.py` | CI |
 | Archives, YAML, expressions and pickles | `test_capsule.py`, `test_parser.py`, `test_expressions.py`, `test_protocol.py` | local |
+| Symbolic work and solvers have budgets | `test_qualification.py`, `test_expressions.py` | local |
 | Bounded logs without credentials | `test_protocol.py`, `test_docker.py` | local, CI |
 
 ## The 24 adversarial cases

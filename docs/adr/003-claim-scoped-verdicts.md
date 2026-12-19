@@ -14,6 +14,8 @@ which evidence exists and which is missing.
   `ERROR`. Missing evidence is `INCONCLUSIVE` or `NOT_RUN`.
 - An obligation, a claim and the report combine these states with one function, `combine`. A required item
   that is not `PASS` prevents an overall `PASS`.
+- An obligation is required exactly when its claim is. Otherwise a required claim could fail through an optional
+  obligation while the report as a whole says `PASS`.
 - The assurance profile lists each kind of evidence separately. There is no combined score.
 - No component lets a language model decide or change a state.
 
