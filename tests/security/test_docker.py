@@ -23,7 +23,8 @@ from veriphys.problems import build_problem
 from veriphys.runners.docker import DockerRunner, build_image, daemon_information, resolve_image
 from veriphys.sdk import run_assurance
 
-pytestmark = pytest.mark.docker
+# One group, because several tests check that no sandbox container is left over.
+pytestmark = [pytest.mark.docker, pytest.mark.xdist_group("docker")]
 DECAY = "exponential-decay"
 HEAD = "def solve(*, parameters, initial_state, t_eval, config):\n"
 
@@ -266,6 +267,21 @@ def test_fork_bomb_is_contained():
     else:
         assert outcome.status in {"TIMEOUT", "RESOURCE_LIMIT", "CANDIDATE_EXCEPTION"}
     assert containers() == []
+
+
+def test_orphans_of_one_case_do_not_use_up_the_processes_of_the_next():
+    text = "import os\n" + HEAD + (
+        "    made = 0\n"
+        "    for _ in range(20):\n"
+        "        if os.fork() == 0:\n"
+        "            os.fork()\n"
+        "            os._exit(0)\n"
+        "        made += 1\n"
+        "    return [[float(made)] * len(t_eval)]\n"
+    )  # fmt: skip
+    outcomes, _ = execute(text, 8)
+    assert [item.status for item in outcomes] == ["OK"] * 8
+    assert all(item.values[0, 0] == 20 for item in outcomes)
 
 
 def test_output_flood_is_stopped():

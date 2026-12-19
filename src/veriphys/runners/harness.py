@@ -142,6 +142,16 @@ def read_child(descriptor: int, deadline: float, limit: int) -> tuple[bytes, str
     return bytes(data[:needed]), ""
 
 
+def reap() -> None:
+    """Collect dead orphans. As process 1 of the container, only this process can do it, and
+    uncollected ones would use up the process limit of later cases."""
+    try:
+        while os.waitpid(-1, os.WNOHANG)[0]:
+            pass
+    except ChildProcessError:
+        pass
+
+
 def run_forked(job: dict, candidate_dir: str, request: dict, results: int) -> bytes:
     """Run one case in a child process group with its own deadline."""
     reader, writer = os.pipe()
@@ -167,6 +177,7 @@ def run_forked(job: dict, candidate_dir: str, request: dict, results: int) -> by
     except ProcessLookupError:
         pass
     code = os.waitpid(child, 0)[1]
+    reap()
     if not problem:
         return data
     status, message = {

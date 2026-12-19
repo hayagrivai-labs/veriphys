@@ -119,6 +119,10 @@ def test_unknown_schema_versions_are_refused(version):
         (lambda d: d["problem"]["ode"]["grid"].update(samples=101.5)
          if "ode" in d["problem"] else d["problem"]["grid"].update(samples=101.5), "samples"),
         (lambda d: d["claims"][0].pop("statement"), "statement"),
+        (lambda d: d["verification"]["tolerances"]["decay.reference"].update(absolute=-1e-9),
+         "absolute"),
+        (lambda d: d["verification"]["tolerances"]["decay.reference"].update(relative=-1e-9),
+         "relative"),
         (lambda d: d["verification"]["runner"].update(network="enabled"), "network"),
         (lambda d: d["verification"]["runner"].update(backend="subprocess"), "backend"),
         (lambda d: d["claims"][0]["predicate"].update(kind="llm_judge"), "predicate"),
