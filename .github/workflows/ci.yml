@@ -27,6 +27,7 @@ jobs:
       - run: ruff check .
       - run: mypy
       - run: python scripts/generate.py --check
+      - run: python scripts/write_results.py --check
       - run: python scripts/check_docs.py
 
   tests:
