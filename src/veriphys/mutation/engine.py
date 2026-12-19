@@ -7,6 +7,7 @@ from collections.abc import Iterator, Mapping
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
 from functools import lru_cache
+from multiprocessing import get_context
 
 from veriphys.assurance.executor import PlanExecutor
 from veriphys.contracts.digest import canonical_contract
@@ -151,7 +152,9 @@ def _judged(bench: _Bench, count: int, jobs: int, deadline: float) -> Iterator[M
             yield bench.judge(mutant)
         return
     contract, plan = canonical_contract(bench.contract), bench.plan.to_json()
-    with ProcessPoolExecutor(max_workers=min(jobs, count)) as pool:
+    # A forked process could inherit a lock that some thread holds, so start new ones.
+    start = get_context("spawn")
+    with ProcessPoolExecutor(max_workers=min(jobs, count), mp_context=start) as pool:
         futures = [pool.submit(_judge_in_worker, contract, plan, i) for i in range(count)]
         for future in futures:
             if time.monotonic() > deadline:

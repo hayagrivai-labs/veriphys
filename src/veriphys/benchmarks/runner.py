@@ -9,6 +9,7 @@ from collections import Counter
 from collections.abc import Callable, Sequence
 from concurrent.futures import ProcessPoolExecutor
 from datetime import UTC, datetime
+from multiprocessing import get_context
 from typing import Any, Literal
 
 from pydantic import Field
@@ -174,7 +175,8 @@ def _run(
             if progress:
                 progress(results[-1])
         return results
-    with ProcessPoolExecutor(max_workers=jobs) as pool:
+    # A forked process could inherit a lock that some thread holds, so start new ones.
+    with ProcessPoolExecutor(max_workers=jobs, mp_context=get_context("spawn")) as pool:
         futures = [pool.submit(evaluate_program, *task, backend) for task in tasks]
         for future in futures:
             results.append(future.result())

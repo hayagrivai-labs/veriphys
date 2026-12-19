@@ -159,7 +159,7 @@ def test_truncation_and_single_byte_changes(capsule, tmp_path):
     data = capsule.read_bytes()
     path = tmp_path / "changed.vpe"
     path.write_bytes(data[: len(data) // 2])
-    refused(path, "")
+    refused(path, "not a readable archive")
     for position in range(40, len(data) - 200, len(data) // 25):
         changed = bytearray(data)
         changed[position] ^= 0x01
