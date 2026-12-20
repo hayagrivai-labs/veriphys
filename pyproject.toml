@@ -55,6 +55,9 @@ veriphys = "veriphys.cli.main:main"
 [project.urls]
 Repository = "https://github.com/hayagrivai-labs/veriphys"
 Issues = "https://github.com/hayagrivai-labs/veriphys/issues"
+Documentation = "https://github.com/hayagrivai-labs/veriphys/tree/main/docs"
+Changelog = "https://github.com/hayagrivai-labs/veriphys/blob/main/CHANGELOG.md"
+"Release status" = "https://github.com/hayagrivai-labs/veriphys/blob/main/docs/release-status.md"
 
 [tool.setuptools.dynamic]
 version = { attr = "veriphys._version.__version__" }

@@ -25,8 +25,8 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install VeriPhys
-        # Replace COMMIT with the full SHA of the version you reviewed.
-        run: python -m pip install "veriphys @ git+https://github.com/hayagrivai-labs/veriphys@COMMIT"
+        # Files of a version on PyPI cannot be replaced. Name the version, so that only you change it.
+        run: python -m pip install veriphys==1.0.0a1
       - name: Validate the contract and freeze the plan
         # A pull request can weaken its own contract. Require a review for the contract file, or
         # judge by the contract of the base branch: check that branch out with actions/checkout and

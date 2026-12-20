@@ -21,7 +21,6 @@ This version is an alpha release. A version 1.0.0 needs everything in the first 
 - Adaptive search found no defect in corpus 1.0.0 that the fixed points had missed. Its benefit is not shown.
 - The corpus is public and was written by the authors of the checks. There is no held-out evaluation and no comparison with other tools.
 - Peak memory and CPU time of candidates are limited but not reported.
-- The package is not on PyPI.
 
 The [independent review](research/INDEPENDENT_REVIEW.md) of the code was made by a separate AI agent. It is not a review by a domain expert.
 

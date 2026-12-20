@@ -19,3 +19,4 @@ second approval. Contributors who have reviewed and contributed over some time c
 2. Both benchmark suites are run again, and [the results](docs/benchmarks/results.md) are updated.
 3. The [release status](docs/release-status.md) lists every requirement that is not met.
 4. Versions follow semantic versioning. A version without a pre-release suffix needs a completed domain review of every packaged case.
+5. The upload follows [the steps for a release](docs/releasing.md).

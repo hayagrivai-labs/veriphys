@@ -39,6 +39,14 @@ def test_repository_scripts_pass(script):
     assert done.returncode == 0, done.stdout + done.stderr
 
 
+# Jobs that need more than the workflow's ``contents: read``. ``id-token`` is the identity for PyPI.
+EXTRA_PERMISSIONS = {
+    ("release.yml", "build"): {"actions": "read", "contents": "read"},
+    ("release.yml", "testpypi"): {"id-token": "write"},
+    ("release.yml", "pypi"): {"id-token": "write"},
+}
+
+
 def test_workflows_have_no_write_permission_and_pin_actions():
     root = EXAMPLES.parent
     files = [*(root / ".github" / "workflows").glob("*.yml"), EXAMPLES / "ci" / "veriphys.yml"]
@@ -46,8 +54,13 @@ def test_workflows_have_no_write_permission_and_pin_actions():
     for path in files:
         document = yaml.safe_load(path.read_text(encoding="utf-8"))
         assert document["permissions"] == {"contents": "read"}, path.name
-        for job in document["jobs"].values():
-            assert "permissions" not in job and "timeout-minutes" in job
+        for name, job in document["jobs"].items():
+            assert job.get("permissions") == EXTRA_PERMISSIONS.get((path.name, name)), name
+            assert "timeout-minutes" in job
+            if "id-token" in job.get("permissions", {}):
+                # Nothing from the repository or the package runs where an upload is possible.
+                assert job["environment"]["name"] == name
+                assert not any("run" in step or "checkout" in step["uses"] for step in job["steps"])
             for step in job["steps"]:
                 if "uses" in step:
                     assert len(step["uses"].split("@")[1]) == 40, step["uses"]

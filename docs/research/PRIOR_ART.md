@@ -28,6 +28,7 @@ helps is an open question that this repository does not answer.
 | [cfd-vv-suite](https://github.com/vvp-cfd/cfd-vv-suite) | verification and validation cases for CFD |
 | [PDEBench](https://github.com/pdebench/PDEBench), [SciMLBenchmarks](https://github.com/SciML/SciMLBenchmarks.jl) | data sets and solver comparisons |
 | [Hypothesis](https://github.com/HypothesisWorks/hypothesis) | property-based testing with shrinking |
+| [Veriphy](https://github.com/georgedouzas/veriphy) | checks the claims of research papers with the authors' scripts, unit checks and Lean; a different project with a similar name, on PyPI since 2026-10-12 |
 | [SciProof](https://github.com/hayagrivai-labs/sciproof) | integrity and reproducibility records; see [the guide](../integrations/sciproof.md) |
 
 No code or data from these projects is included. VeriPhys was not compared with them experimentally, so nothing here says that it is better.
