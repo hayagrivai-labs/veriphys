@@ -2,7 +2,7 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
-## [1.0.0a1] - 2026-12-19
+## [1.0.0a1] - 2026-12-20
 
 First public version. It is an alpha release. The [release status](docs/release-status.md) lists what is missing for 1.0.0.
 
@@ -17,6 +17,7 @@ First public version. It is an alpha release. The [release status](docs/release-
 - Evidence capsules with verification and replay, JSON reports and static HTML reports.
 - Benchmark corpus 1.0.0 with 12 correct and 66 seeded programs.
 - A Python interface, a command line, JSON Schemas and examples for GitHub Actions and SciProof.
+- A package on PyPI. A workflow uploads it without a stored password or token.
 
 ### Changed
 

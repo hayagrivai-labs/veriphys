@@ -3,7 +3,7 @@ message: If you use VeriPhys, please cite it as below.
 type: software
 title: "VeriPhys: claim-scoped assurance for computational science"
 version: 1.0.0a1
-date-released: 2026-12-19
+date-released: 2026-12-20
 license: Apache-2.0
 repository-code: https://github.com/hayagrivai-labs/veriphys
 authors:

@@ -15,6 +15,8 @@ from pathlib import Path
 from veriphys.cli.main import build_parser
 
 ROOT = Path(__file__).resolve().parents[1]
+# PyPI also shows the README, and relative links do not work there.
+BLOB = "https://github.com/hayagrivai-labs/veriphys/blob/main/"
 LINK = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
 FENCE = re.compile(r"```(?:bash|sh|text|console)?\n(.*?)```", re.DOTALL)
 PATH = re.compile(r"`((?:src|tests|docs|scripts|examples|\.github)/[\w./\-]+)`")
@@ -35,10 +37,15 @@ def anchors(path: Path) -> set[str]:
 def check_links(path: Path, text: str) -> list[str]:
     problems = []
     for target in LINK.findall(text):
-        if re.match(r"[a-z]+:", target):
+        folder, local = path.parent, target
+        if target.startswith(BLOB):
+            folder, local = ROOT, target.removeprefix(BLOB)
+        elif re.match(r"[a-z]+:", target):
             continue
-        name, _, anchor = target.partition("#")
-        file = (path.parent / name).resolve() if name else path
+        elif path == ROOT / "README.md" and not target.startswith("#"):
+            problems.append(f"relative link {target} does not work on PyPI")
+        name, _, anchor = local.partition("#")
+        file = (folder / name).resolve() if name else path
         if not file.exists():
             problems.append(f"missing file {target}")
         elif anchor and file.suffix == ".md" and anchor not in anchors(file):

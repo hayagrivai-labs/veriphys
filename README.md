@@ -6,15 +6,17 @@ and stores the evidence in a file that others can verify and replay.
 
 It handles initial value problems for ordinary differential equations and 1-D diffusion with a manufactured solution.
 
-> **Alpha version, 1.0.0a1.** No domain expert outside the project has reviewed the benchmark cases. The [release status](docs/release-status.md) lists what is missing for 1.0.0.
+> **Alpha version, 1.0.0a1.** No domain expert outside the project has reviewed the benchmark cases. The [release status](https://github.com/hayagrivai-labs/veriphys/blob/main/docs/release-status.md) lists what is missing for 1.0.0.
 
 ## Install
 
-Python 3.11 to 3.13. The package is not on PyPI.
+Python 3.11 to 3.13.
 
 ```bash
-python -m pip install "veriphys @ git+https://github.com/hayagrivai-labs/veriphys"
+python -m pip install veriphys==1.0.0a1
 ```
+
+Mind the last letter: the package `veriphy` is a different project by other authors.
 
 Candidates run only in Docker, with an engine for Linux containers. Everything else works without it.
 
@@ -34,8 +36,8 @@ veriphys evidence verify run.vpe
 veriphys evidence replay run.vpe
 ```
 
-The [tutorial](docs/tutorial.md) goes through these steps and then breaks the program. To judge numbers from a model that cannot run in the sandbox, use
-[supplied predictions](docs/integrations/predictions.md).
+The [tutorial](https://github.com/hayagrivai-labs/veriphys/blob/main/docs/tutorial.md) goes through these steps and then breaks the program. To judge numbers from a model that cannot run in the sandbox, use
+[supplied predictions](https://github.com/hayagrivai-labs/veriphys/blob/main/docs/integrations/predictions.md).
 
 ## What a result means
 
@@ -71,16 +73,16 @@ Corpus 1.0.0 has 12 correct programs and 66 programs with a seeded defect. The e
 | `pde-mms-1d` | 3 of 3 | 16 of 17 | 1 |
 
 The authors of VeriPhys wrote the checks, the defects and the expectations, so these counts do not predict how it performs on other programs. A comparison with a reference alone
-detects 53 of the 60. See the [full results](docs/benchmarks/results.md) and the [protocol](docs/benchmarks/protocol.md).
+detects 53 of the 60. See the [full results](https://github.com/hayagrivai-labs/veriphys/blob/main/docs/benchmarks/results.md) and the [protocol](https://github.com/hayagrivai-labs/veriphys/blob/main/docs/benchmarks/protocol.md).
 
 ## Documentation
 
-- [Tutorial](docs/tutorial.md), [command line](docs/cli.md), [contract reference](docs/contracts/reference.md)
-- Methods: [validators](docs/scientific-methods/validators.md), [search and mutation](docs/scientific-methods/search-and-mutation.md), [meta-assurance](docs/scientific-methods/meta-assurance.md)
-- [Architecture](docs/architecture/overview.md), [extensions](docs/architecture/plugins.md), [decisions](docs/adr/README.md)
-- [Threat model](docs/security/threat-model.md), [sandbox](docs/security/sandbox.md)
-- Integrations: [GitHub Actions](docs/integrations/github-actions.md), [SciProof](docs/integrations/sciproof.md), [predictions](docs/integrations/predictions.md)
-- [Acceptance criteria and evidence](docs/acceptance.md), [independent review of the code](docs/research/INDEPENDENT_REVIEW.md), [prior art](docs/research/PRIOR_ART.md)
+- [Tutorial](https://github.com/hayagrivai-labs/veriphys/blob/main/docs/tutorial.md), [command line](https://github.com/hayagrivai-labs/veriphys/blob/main/docs/cli.md), [contract reference](https://github.com/hayagrivai-labs/veriphys/blob/main/docs/contracts/reference.md)
+- Methods: [validators](https://github.com/hayagrivai-labs/veriphys/blob/main/docs/scientific-methods/validators.md), [search and mutation](https://github.com/hayagrivai-labs/veriphys/blob/main/docs/scientific-methods/search-and-mutation.md), [meta-assurance](https://github.com/hayagrivai-labs/veriphys/blob/main/docs/scientific-methods/meta-assurance.md)
+- [Architecture](https://github.com/hayagrivai-labs/veriphys/blob/main/docs/architecture/overview.md), [extensions](https://github.com/hayagrivai-labs/veriphys/blob/main/docs/architecture/plugins.md), [decisions](https://github.com/hayagrivai-labs/veriphys/blob/main/docs/adr/README.md)
+- [Threat model](https://github.com/hayagrivai-labs/veriphys/blob/main/docs/security/threat-model.md), [sandbox](https://github.com/hayagrivai-labs/veriphys/blob/main/docs/security/sandbox.md)
+- Integrations: [GitHub Actions](https://github.com/hayagrivai-labs/veriphys/blob/main/docs/integrations/github-actions.md), [SciProof](https://github.com/hayagrivai-labs/veriphys/blob/main/docs/integrations/sciproof.md), [predictions](https://github.com/hayagrivai-labs/veriphys/blob/main/docs/integrations/predictions.md)
+- [Acceptance criteria and evidence](https://github.com/hayagrivai-labs/veriphys/blob/main/docs/acceptance.md), [independent review of the code](https://github.com/hayagrivai-labs/veriphys/blob/main/docs/research/INDEPENDENT_REVIEW.md), [prior art](https://github.com/hayagrivai-labs/veriphys/blob/main/docs/research/PRIOR_ART.md)
 
 ## Python
 
@@ -95,7 +97,7 @@ print(result.report.overall_status)
 
 ## Take part
 
-Reviewers with knowledge of numerical methods are especially welcome. See [CONTRIBUTING](CONTRIBUTING.md), [GOVERNANCE](GOVERNANCE.md) and the [code of conduct](CODE_OF_CONDUCT.md).
-Report vulnerabilities in private as described in [SECURITY](SECURITY.md).
+Reviewers with knowledge of numerical methods are especially welcome. See [CONTRIBUTING](https://github.com/hayagrivai-labs/veriphys/blob/main/CONTRIBUTING.md), [GOVERNANCE](https://github.com/hayagrivai-labs/veriphys/blob/main/GOVERNANCE.md) and the [code of conduct](https://github.com/hayagrivai-labs/veriphys/blob/main/CODE_OF_CONDUCT.md).
+Report vulnerabilities in private as described in [SECURITY](https://github.com/hayagrivai-labs/veriphys/blob/main/SECURITY.md).
 
-Apache License 2.0. Cite with [CITATION.cff](CITATION.cff).
+Apache License 2.0. Cite with [CITATION.cff](https://github.com/hayagrivai-labs/veriphys/blob/main/CITATION.cff).
