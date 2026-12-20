@@ -47,6 +47,10 @@ EXTRA_PERMISSIONS = {
 }
 
 
+def assert_pinned(action):
+    assert action == "./action" or len(action.split("@")[1]) == 40, action
+
+
 def test_workflows_have_no_write_permission_and_pin_actions():
     root = EXAMPLES.parent
     files = [*(root / ".github" / "workflows").glob("*.yml"), EXAMPLES / "ci" / "veriphys.yml"]
@@ -62,7 +66,7 @@ def test_workflows_have_no_write_permission_and_pin_actions():
                 assert job["environment"]["name"] == name
                 assert not any("run" in step or "checkout" in step["uses"] for step in job["steps"])
             for step in job["steps"]:
-                if "uses" in step:
-                    assert len(step["uses"].split("@")[1]) == 40, step["uses"]
+                if "uses" in step and "veriphys/action@" not in step["uses"]:
+                    assert_pinned(step["uses"])
         # ``on`` is read as the boolean true by YAML 1.1.
         assert "pull_request_target" not in document[True]

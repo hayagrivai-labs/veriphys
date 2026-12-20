@@ -16,7 +16,7 @@ First public version. It is an alpha release. The [release status](docs/release-
 - Mutation analysis of the contract's model and a meta-assurance suite for the verifier.
 - Evidence capsules with verification and replay, JSON reports and static HTML reports.
 - Benchmark corpus 1.0.0 with 12 correct and 66 seeded programs.
-- A Python interface, a command line, JSON Schemas and examples for GitHub Actions and SciProof.
+- A Python interface, a command line, JSON Schemas, a GitHub Action and an example for SciProof.
 - A package on PyPI. A workflow uploads it without a stored password or token.
 
 ### Changed

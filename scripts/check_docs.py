@@ -23,7 +23,7 @@ PATH = re.compile(r"`((?:src|tests|docs|scripts|examples|\.github)/[\w./\-]+)`")
 
 
 def documents() -> list[Path]:
-    folders = [ROOT, *(ROOT / name for name in ("docs", "examples", ".github"))]
+    folders = [ROOT, *(ROOT / name for name in ("docs", "examples", "action", ".github"))]
     found = {path for folder in folders for path in folder.glob("*.md")}
     found |= {path for folder in folders[1:] for path in folder.rglob("*.md")}
     return sorted(found)

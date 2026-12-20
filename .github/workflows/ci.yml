@@ -95,6 +95,47 @@ jobs:
         if: always()
         with: {name: example-evidence, path: evidence/, if-no-files-found: warn}
 
+  action:
+    name: GitHub Action
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - id: correct
+        uses: ./action
+        with:
+          contract: examples/contracts/logistic.yaml
+          candidate: examples/candidates/logistic_rk4.py:solve
+          artifact: action-evidence
+          install: .
+      - id: wrong
+        continue-on-error: true
+        uses: ./action
+        with:
+          contract: examples/contracts/logistic.yaml
+          candidate: examples/candidates/logistic_fixed_capacity.py:solve
+          artifact: ""
+          install: .
+      - id: changed
+        continue-on-error: true
+        uses: ./action
+        with:
+          contract: examples/contracts/logistic.yaml
+          candidate: examples/candidates/logistic_rk4.py:solve
+          contract-digest: sha256:0000
+          artifact: ""
+          install: .
+      - name: The action gave the expected results
+        env:
+          RESULTS: >-
+            ${{ steps.correct.outcome }} ${{ steps.correct.outputs.verdict }}
+            ${{ steps.wrong.outcome }} ${{ steps.wrong.outputs.verdict }}
+            ${{ steps.changed.outcome }} ${{ steps.changed.outputs.verdict }}
+        run: |
+          echo "$RESULTS"
+          test "$RESULTS" = "success PASS failure FAIL failure ERROR"
+
   benchmark:
     name: benchmark (${{ matrix.suite }})
     strategy:

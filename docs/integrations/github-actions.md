@@ -1,9 +1,29 @@
 # GitHub Actions
 
-[`examples/ci/veriphys.yml`](../../examples/ci/veriphys.yml) is a complete workflow. Copy it to `.github/workflows/` and adapt the paths.
+```yaml
+- uses: hayagrivai-labs/veriphys/action@v1.0.0a1
+  with:
+    contract: contract.yaml
+    candidate: candidate.py:solve
+```
 
-It validates the contract, freezes the plan, builds the sandbox image, runs the candidate and uploads the evidence. GitHub's Ubuntu runners have a Docker Engine. The
-Windows and macOS runners have no engine for Linux containers, so `veriphys run` stops there with exit code 3. There is no fallback.
+The action installs VeriPhys in its own environment, validates the contract, freezes the plan, builds the sandbox image, runs the candidate, writes a summary to the job page and
+uploads the evidence. [`examples/ci/veriphys.yml`](../../examples/ci/veriphys.yml) is a complete workflow. Copy it to `.github/workflows/` and adapt the paths.
+
+It needs a Linux runner with a Docker Engine, such as GitHub's Ubuntu runners, and Python 3.11 or newer. On other runners it stops with exit code 3. There is no fallback.
+
+| Input | Meaning |
+|---|---|
+| `contract` | path of the contract |
+| `candidate` | the program, for example `solver.py:solve` |
+| `contract-digest` | expected digest of the contract; the job stops if it differs |
+| `artifact` | name of the uploaded artifact, by default `veriphys-evidence`; empty for no upload |
+| `install` | what `pip` installs, by default the version of the action |
+
+| Output | Meaning |
+|---|---|
+| `verdict` | `PASS`, `FAIL`, `INCONCLUSIVE`, `NOT_RUN` or `ERROR` |
+| `evidence`, `report` | paths of the capsule and of the HTML report |
 
 ## What the job does with each result
 
@@ -23,8 +43,8 @@ A pull request can change the contract together with the program. If it widens a
 contract that the pull request brings along. Use at least one of these measures:
 
 - Require a review for the contract file, for example with `CODEOWNERS` and a branch protection rule.
-- Take the contract from the base branch, as the comment in the example shows. A pull request that changes it then needs a second step.
-- Compare the contract digest that `veriphys contract validate` prints with a value kept outside the repository.
+- Take the contract from the base branch: check that branch out with `actions/checkout` and `path: base`, and judge by `base/contract.yaml`.
+- Give the action the expected `contract-digest`, and keep the value in a repository variable. `veriphys contract validate` prints it.
 
 ## Security
 

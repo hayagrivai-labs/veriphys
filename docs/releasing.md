@@ -25,7 +25,7 @@ In the repository, the environment `pypi` needs a required reviewer and allows o
 
 ## Each release
 
-1. Set the version in `src/veriphys/_version.py`, `CITATION.cff` and `README.md`, and describe the changes in `CHANGELOG.md`.
+1. Set the version in `src/veriphys/_version.py` and describe the changes in `CHANGELOG.md`. `python scripts/check_release.py` names the other files that need it.
 2. Follow the rules in [GOVERNANCE](../GOVERNANCE.md#releases). If anything in `src/` changed, take the benchmark results from the artifacts of a CI run and run
    `python scripts/write_results.py`.
 3. Merge to `main` and wait until CI has passed. The release stops if CI did not pass for exactly this commit.
