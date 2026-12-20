@@ -1,0 +1,51 @@
+name: VeriPhys
+description: Judge a scientific program against a written contract, in a Docker sandbox, and keep the evidence.
+author: HayagrivAI Labs
+branding: {icon: check-square, color: blue}
+
+inputs:
+  contract:
+    description: Path of the contract, for example contract.yaml.
+    required: true
+  candidate:
+    description: The program to judge, for example solver.py:solve.
+    required: true
+  contract-digest:
+    description: Expected digest of the contract. The job stops if the contract has another one.
+    default: ""
+  artifact:
+    description: Name of the artifact with plan, evidence and report. Leave it empty to upload nothing.
+    default: veriphys-evidence
+  install:
+    description: What pip installs. Name one exact version.
+    default: veriphys==1.0.0a1
+
+outputs:
+  verdict:
+    description: PASS, FAIL, INCONCLUSIVE, NOT_RUN or ERROR.
+    value: ${{ steps.judge.outputs.verdict }}
+  evidence:
+    description: Path of the evidence capsule. Empty if there is none.
+    value: ${{ steps.judge.outputs.evidence }}
+  report:
+    description: Path of the HTML report. Empty if there is none.
+    value: ${{ steps.judge.outputs.report }}
+
+runs:
+  using: composite
+  steps:
+    - id: judge
+      shell: bash
+      # Inputs reach the script as variables only, so their text is never read as a command.
+      env:
+        CONTRACT: ${{ inputs.contract }}
+        CANDIDATE: ${{ inputs.candidate }}
+        CONTRACT_DIGEST: ${{ inputs.contract-digest }}
+        INSTALL: ${{ inputs.install }}
+      run: bash "$GITHUB_ACTION_PATH/judge.sh"
+    - if: always() && inputs.artifact != '' && steps.judge.outputs.files != ''
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ inputs.artifact }}
+        path: ${{ steps.judge.outputs.files }}
+        if-no-files-found: warn

@@ -28,6 +28,13 @@ def main() -> int:
         encoding="utf-8"
     ):
         problems.append(f"README.md does not install version {__version__}")
+    for name, text in {
+        "action/action.yml": f"default: veriphys=={__version__}\n",
+        "examples/ci/veriphys.yml": f"veriphys/action@v{__version__}\n",
+        "docs/integrations/github-actions.md": f"veriphys/action@v{__version__}\n",
+    }.items():
+        if text not in (ROOT / name).read_text(encoding="utf-8"):
+            problems.append(f"{name} does not use version {__version__}")
     citation = yaml.safe_load((ROOT / "CITATION.cff").read_text(encoding="utf-8"))
     if str(citation["version"]) != __version__:
         problems.append(f"CITATION.cff names version {citation['version']}")
