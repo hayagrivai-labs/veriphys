@@ -27,3 +27,7 @@ reports/
 evidence/
 *.vpe
 *.sciproof.json
+
+# Website
+/_site/
+/demo/

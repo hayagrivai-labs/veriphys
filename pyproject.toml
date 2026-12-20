@@ -55,7 +55,8 @@ veriphys = "veriphys.cli.main:main"
 [project.urls]
 Repository = "https://github.com/hayagrivai-labs/veriphys"
 Issues = "https://github.com/hayagrivai-labs/veriphys/issues"
-Documentation = "https://github.com/hayagrivai-labs/veriphys/tree/main/docs"
+Homepage = "https://hayagrivai-labs.github.io/veriphys/"
+Documentation = "https://hayagrivai-labs.github.io/veriphys/docs/"
 Changelog = "https://github.com/hayagrivai-labs/veriphys/blob/main/CHANGELOG.md"
 "Release status" = "https://github.com/hayagrivai-labs/veriphys/blob/main/docs/release-status.md"
 

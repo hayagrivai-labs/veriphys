@@ -44,6 +44,7 @@ EXTRA_PERMISSIONS = {
     ("release.yml", "build"): {"actions": "read", "contents": "read"},
     ("release.yml", "testpypi"): {"id-token": "write"},
     ("release.yml", "pypi"): {"id-token": "write"},
+    ("site.yml", "deploy"): {"id-token": "write", "pages": "write"},
 }
 
 
@@ -54,7 +55,7 @@ def assert_pinned(action):
 def test_workflows_have_no_write_permission_and_pin_actions():
     root = EXAMPLES.parent
     files = [*(root / ".github" / "workflows").glob("*.yml"), EXAMPLES / "ci" / "veriphys.yml"]
-    assert len(files) == 4
+    assert len(files) == 5
     for path in files:
         document = yaml.safe_load(path.read_text(encoding="utf-8"))
         assert document["permissions"] == {"contents": "read"}, path.name
@@ -63,7 +64,7 @@ def test_workflows_have_no_write_permission_and_pin_actions():
             assert "timeout-minutes" in job
             if "id-token" in job.get("permissions", {}):
                 # Nothing from the repository or the package runs where an upload is possible.
-                assert job["environment"]["name"] == name
+                assert job["environment"]["name"] == {"deploy": "github-pages"}.get(name, name)
                 assert not any("run" in step or "checkout" in step["uses"] for step in job["steps"])
             for step in job["steps"]:
                 if "uses" in step and "veriphys/action@" not in step["uses"]:
