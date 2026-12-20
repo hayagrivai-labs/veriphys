@@ -17,6 +17,7 @@ First public version. It is an alpha release. The [release status](docs/release-
 - Evidence capsules with verification and replay, JSON reports and static HTML reports.
 - Benchmark corpus 1.0.0 with 12 correct and 66 seeded programs.
 - A Python interface, a command line, JSON Schemas, a GitHub Action and an example for SciProof.
+- A website with the documentation and two example reports.
 - A package on PyPI. A workflow uploads it without a stored password or token.
 
 ### Changed

@@ -77,6 +77,8 @@ detects 53 of the 60. See the [full results](https://github.com/hayagrivai-labs/
 
 ## Documentation
 
+The [website](https://hayagrivai-labs.github.io/veriphys/) has all pages with a search, and the reports of a correct and a wrong solver.
+
 - [Tutorial](https://github.com/hayagrivai-labs/veriphys/blob/main/docs/tutorial.md), [command line](https://github.com/hayagrivai-labs/veriphys/blob/main/docs/cli.md), [contract reference](https://github.com/hayagrivai-labs/veriphys/blob/main/docs/contracts/reference.md)
 - Methods: [validators](https://github.com/hayagrivai-labs/veriphys/blob/main/docs/scientific-methods/validators.md), [search and mutation](https://github.com/hayagrivai-labs/veriphys/blob/main/docs/scientific-methods/search-and-mutation.md), [meta-assurance](https://github.com/hayagrivai-labs/veriphys/blob/main/docs/scientific-methods/meta-assurance.md)
 - [Architecture](https://github.com/hayagrivai-labs/veriphys/blob/main/docs/architecture/overview.md), [extensions](https://github.com/hayagrivai-labs/veriphys/blob/main/docs/architecture/plugins.md), [decisions](https://github.com/hayagrivai-labs/veriphys/blob/main/docs/adr/README.md)

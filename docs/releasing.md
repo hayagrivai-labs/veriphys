@@ -23,6 +23,11 @@ A pending publisher does not reserve the name. The first upload does.
 
 In the repository, the environment `pypi` needs a required reviewer and allows only tags `v*`. The environment `testpypi` allows only the branch `main`.
 
+The website needs the source "GitHub Actions" in the repository settings under "Pages". [`site.yml`](../.github/workflows/site.yml) deploys it after each change on `main`.
+
+For a DOI, switch the repository on in the GitHub settings of [Zenodo](https://zenodo.org/account/settings/github/) before the GitHub release. Zenodo archives releases that come after
+that, and reads the authors and the licence from `CITATION.cff`.
+
 ## Each release
 
 1. Set the version in `src/veriphys/_version.py` and describe the changes in `CHANGELOG.md`. `python scripts/check_release.py` names the other files that need it.

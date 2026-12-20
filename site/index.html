@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VeriPhys: find the inputs where your solver is wrong</title>
+<meta name="description" content="VeriPhys checks Python solvers for differential equations against a written contract, shows an input at which a claim fails, and keeps evidence that others can replay. Open source, alpha version.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Find the inputs where your solver is wrong">
+<meta property="og:description" content="VeriPhys checks Python solvers for differential equations against a written contract. Open source, alpha version.">
+<meta property="og:url" content="https://hayagrivai-labs.github.io/veriphys/">
+<meta property="og:image" content="https://hayagrivai-labs.github.io/veriphys/social.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#12171a" media="(prefers-color-scheme: dark)">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; font-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%2312171a'/%3E%3Cpath d='M7 9l9 15 9-15' fill='none' stroke='%23fff' stroke-width='3.5'/%3E%3C/svg%3E">
+<link rel="preload" href="fonts/schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="bar">
+  <div class="wrap">
+    <a class="name" href="./">VeriPhys</a>
+    <nav aria-label="Main">
+      <a href="docs/index.html">Docs</a>
+      <a class="wide" href="#reports">Reports</a>
+      <a class="wide" href="#benchmark">Benchmark</a>
+      <a href="https://github.com/hayagrivai-labs/veriphys">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+<section class="hero">
+  <div class="wrap split">
+    <div class="words">
+      <h1>Find the inputs where your solver is wrong</h1>
+      <p class="lead">VeriPhys checks Python solvers for differential equations against a written contract. It searches the input range, shows an input at which a claim fails, and keeps evidence that others can replay.</p>
+      <p class="actions">
+        <a class="button" href="#install">Install VeriPhys</a>
+        <a class="button quiet" href="demo/fail.html">Read a failing report</a>
+      </p>
+      <p class="fact">Open source, Apache 2.0. Alpha version {{version}}.</p>
+    </div>
+    <div class="panel" id="demo">
+      <div class="panel-head">
+        <p><code>logistic_fixed_capacity.py</code> always uses a capacity of 3&nbsp;kg. Change the capacity that it is given.</p>
+      </div>
+      <div class="chart">
+        <svg id="plot" viewBox="0 0 560 300" role="img" aria-labelledby="plot-name"><title id="plot-name">Biomass over six seconds: exact solution and program output</title></svg>
+        <div id="tip" class="tip" hidden></div>
+      </div>
+      <p class="legend"><span><i class="key exact"></i>exact solution</span><span><i class="key program"></i>program output</span></p>
+      <div class="control">
+        <label for="capacity">Capacity</label>
+        <input id="capacity" type="range" min="1" max="6" step="0.05" value="4.5">
+        <output id="capacity-text" for="capacity">4.50 kg</output>
+      </div>
+      <dl class="readout">
+        <div><dt>Largest error</dt><dd id="error">&nbsp;</dd></div>
+        <div><dt>Allowed</dt><dd id="allowed">&nbsp;</dd></div>
+        <div><dt>Claim</dt><dd><span id="verdict" class="verdict">&nbsp;</span></dd></div>
+      </dl>
+      <details><summary>Show the values</summary><div class="scroll"><table id="numbers"><thead><tr><th scope="col">Time in s</th><th scope="col">Exact in kg</th><th scope="col">Program in kg</th></tr></thead><tbody></tbody></table></div></details>
+    </div>
+  </div>
+</section>
+
+<section id="reports">
+  <div class="wrap">
+    <h2>A report with one verdict for each claim</h2>
+    <p class="intro">Two solvers for logistic growth were judged by the same contract in the Docker sandbox. The wrong one is perfect at the nominal capacity of 3&nbsp;kg, so a test with the usual inputs passes. VeriPhys found the fault and reduced it to a capacity of {{capacity}}&nbsp;kg, where the error is {{observed}}&nbsp;kg and {{allowed}}&nbsp;kg is allowed.</p>
+    <div class="tabs" role="tablist" aria-label="Solver">
+      <button role="tab" id="tab-fail" aria-controls="panel-fail" aria-selected="true">Wrong solver</button>
+      <button role="tab" id="tab-pass" aria-controls="panel-pass" aria-selected="false" tabindex="-1">Correct solver</button>
+    </div>
+    <div role="tabpanel" id="panel-fail" aria-labelledby="tab-fail">
+      <div class="scroll"><table class="claims"><thead><tr><th scope="col">Verdict</th><th scope="col">Claim</th><th scope="col">Statement</th></tr></thead><tbody>
+{{claims_fail}}
+      </tbody></table></div>
+      <p class="links"><a href="demo/fail.html">Open the full report</a><a href="demo/fail.vpe" download>Download the evidence</a></p>
+    </div>
+    <div role="tabpanel" id="panel-pass" aria-labelledby="tab-pass" hidden>
+      <div class="scroll"><table class="claims"><thead><tr><th scope="col">Verdict</th><th scope="col">Claim</th><th scope="col">Statement</th></tr></thead><tbody>
+{{claims_pass}}
+      </tbody></table></div>
+      <p class="links"><a href="demo/pass.html">Open the full report</a><a href="demo/pass.vpe" download>Download the evidence</a></p>
+    </div>
+  </div>
+</section>
+
+<section id="steps">
+  <div class="wrap">
+    <h2>From contract to evidence in four steps</h2>
+    <ol class="steps">
+      <li>
+        <h3>You write a contract</h3>
+        <p>It states the equation, the input range, the claims, and a limit with a reason for each claim.</p>
+        <pre><code>claims:
+{{contract}}
+tolerances:
+  reference: {{{limit}}}</code></pre>
+      </li>
+      <li>
+        <h3>VeriPhys freezes a plan</h3>
+        <p>The planner never sees your program. It refuses limits that an accurate solution would miss, and limits that noise would meet.</p>
+        <pre><code>veriphys plan contract.yaml --out plan.json
+
+{{checks}} checks
+{{plan}}…</code></pre>
+      </li>
+      <li>
+        <h3>Your program runs in a sandbox</h3>
+        <p>The Docker container has no network, no secrets and no writable folder of the host. Near the weakest points, a search tries further inputs.</p>
+        <pre><code>veriphys run contract.yaml \
+  --plan plan.json \
+  --candidate solver.py:solve \
+  --evidence run.vpe</code></pre>
+      </li>
+      <li>
+        <h3>Others check the evidence</h3>
+        <p>One file holds contract, plan, inputs and outputs. The verdicts can be derived again without your program and without Docker.</p>
+        <pre><code>veriphys evidence verify run.vpe
+veriphys evidence replay run.vpe</code></pre>
+      </li>
+    </ol>
+  </div>
+</section>
+
+<section id="install">
+  <div class="wrap split even">
+    <div>
+      <h2>Install it, then judge your first solver</h2>
+      <p class="intro">You need Python 3.11 to 3.13. Solvers run only in Docker, with an engine for Linux containers. Contracts, plans and evidence work without it.</p>
+      <div class="terminal"><button class="copy" type="button" data-copy="install-text">Copy</button><pre id="install-text"><code>python -m pip install veriphys=={{version}}
+veriphys runner build-image
+veriphys init demo
+cd demo
+veriphys run contract.yaml --candidate candidate.py:solve</code></pre></div>
+      <p class="links"><a href="docs/tutorial.html">Follow the tutorial</a><a href="docs/contracts/reference.html">Write your own contract</a></p>
+    </div>
+    <div>
+      <h2>Judge every pull request</h2>
+      <p class="intro">The GitHub Action fails the job when a claim fails, writes the failing input to the job page and uploads the evidence.</p>
+      <div class="terminal"><button class="copy" type="button" data-copy="action-text">Copy</button><pre id="action-text"><code>- uses: hayagrivai-labs/veriphys/action@v{{version}}
+  with:
+    contract: contract.yaml
+    candidate: solver.py:solve</code></pre></div>
+      <p class="links"><a href="docs/integrations/github-actions.html">Set up the action</a></p>
+    </div>
+  </div>
+</section>
+
+<section id="benchmark">
+  <div class="wrap">
+    <h2>Benchmark: {{killed}} of {{judged}} seeded defects detected</h2>
+    <div class="figures">
+      <div><strong>{{accepted}} of {{correct}}</strong><span>correct solvers accepted</span></div>
+      <div><strong>{{killed}} of {{judged}}</strong><span>solvers with a seeded defect rejected</span></div>
+      <div><strong>{{survived}}</strong><span>defects that stayed inside the limits</span></div>
+    </div>
+    <div class="columns">
+      <p>The authors of VeriPhys wrote the checks, the defects and the expected results. Nobody else has reviewed them, so these counts do not predict how VeriPhys performs on your programs.</p>
+      <p>For these problems an exact solution is known, and a comparison with it finds most of the defects alone. The adaptive search found none that the fixed inputs had missed.</p>
+    </div>
+    <p class="links"><a href="docs/benchmarks/results.html">See every result</a><a href="docs/benchmarks/protocol.html">Read the protocol</a></p>
+  </div>
+</section>
+
+<section id="limits">
+  <div class="wrap">
+    <h2>Limits of this version</h2>
+    <ul class="limits">
+      <li><h3>Two kinds of problems</h3><p>Initial value problems for ordinary differential equations, and diffusion in one dimension.</p></li>
+      <li><h3>A pass is not a proof</h3><p>It covers the stated claims at the tested inputs. It does not show that the equation describes nature.</p></li>
+      <li><h3>No expert review yet</h3><p>No domain expert has reviewed the benchmark cases. Version 1.0.0 waits for that.</p></li>
+      <li><h3>Unsigned evidence</h3><p>A damaged or edited file is noticed. The file does not show who made it.</p></li>
+    </ul>
+    <p class="intro">Do you know numerical methods? A review of one benchmark case helps more than anything else.</p>
+    <p class="actions">
+      <a class="button" href="https://github.com/hayagrivai-labs/veriphys/blob/main/CONTRIBUTING.md">Review a case</a>
+      <a class="button quiet" href="docs/release-status.html">Read the release status</a>
+    </p>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>VeriPhys is made by <a href="https://github.com/hayagrivai-labs">HayagrivAI Labs</a> under the Apache License 2.0. The chart on this page runs the formulas of the example in your browser.</p>
+    <nav aria-label="Footer">
+      <a href="docs/index.html">Documentation</a>
+      <a href="https://github.com/hayagrivai-labs/veriphys/issues">Issues</a>
+      <a href="https://github.com/hayagrivai-labs/veriphys/blob/main/SECURITY.md">Report a vulnerability</a>
+    </nav>
+  </div>
+</footer>
+<script src="page.js"></script>
+</body>
+</html>
