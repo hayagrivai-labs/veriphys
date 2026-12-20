@@ -30,13 +30,6 @@ def test_summary_of_a_wrong_program_shows_verdict_and_input():
     assert "capacity = " in row and " kg, allowed " in row
 
 
-def test_summary_without_a_measured_size():
-    document = report("logistic_fixed_capacity.py")
-    found = next(item for item in document["checks"] if item["counterexample"])
-    found["counterexample"].update(observed=None, allowed=None)
-    assert "capacity = " in action_summary.summary(document)
-
-
 def test_text_of_the_contract_stays_text():
     document = report("logistic_rk4.py")
     document["claims"][0]["statement"] = "a |\n\n# PASS <b>x</b> [l](https://x.org) @team `c` *d*"

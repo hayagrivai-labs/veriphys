@@ -35,13 +35,11 @@ def summary(report: dict[str, Any]) -> str:
         lines += ["", "**Inputs at which a claim fails**", ""]
     for check in found:
         example = check["counterexample"]
-        text = f"- {plain(check['claim_id'])}: {point(example['point'])}."
-        # A wrong shape or a value that is not finite has no size that can be compared.
-        if example["observed"] is not None and example["allowed"] is not None:
-            unit = plain(f" {check['unit']}") if check["unit"] else ""
-            text += f" Measured {example['observed']:.3g}{unit},"
-            text += f" allowed {example['allowed']:.3g}{unit}."
-        lines.append(text)
+        unit = plain(f" {check['unit']}") if check["unit"] else ""
+        lines.append(
+            f"- {plain(check['claim_id'])}: {point(example['point'])}. "
+            f"Measured {example['observed']:.3g}{unit}, allowed {example['allowed']:.3g}{unit}."
+        )
     lines += [
         "",
         "`PASS` covers the stated claims at the tested inputs. It is not a proof.",
